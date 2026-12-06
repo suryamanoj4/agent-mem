@@ -1,3 +1,5 @@
+import type { MemoryKind } from "./memory.js";
+
 export type ProposalKind =
   | "memory_add"
   | "memory_patch"
@@ -15,6 +17,9 @@ export interface LearningProposal {
   readonly id: string;
   readonly kind: ProposalKind;
   readonly scope: string;
+  readonly projectKey?: string;
+  readonly sessionId?: string;
+  readonly memoryKind?: MemoryKind;
   readonly targetType: string;
   readonly targetId?: string;
   readonly targetPath?: string;

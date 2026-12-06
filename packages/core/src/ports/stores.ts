@@ -42,6 +42,10 @@ export interface MemoryStore {
   ): Promise<MemoryEntry | undefined>;
   list(scope: MemoryScope, projectKey?: string): Promise<readonly MemoryEntry[]>;
   listAllActive(projectKey?: string): Promise<readonly MemoryEntry[]>;
+  search(
+    query: string,
+    options?: { scope?: MemoryScope; projectKey?: string; limit?: number },
+  ): Promise<readonly MemoryEntry[]>;
   archive(id: string, updatedAt: string): Promise<void>;
   saveRevision(revision: MemoryRevision): Promise<void>;
   listRevisions(memoryId: string): Promise<readonly MemoryRevision[]>;
@@ -69,6 +73,11 @@ export interface ProposalStore {
     id: string,
     status: ProposalStatus,
     resolvedAt: string,
+  ): Promise<LearningProposal | undefined>;
+  markApplied(
+    id: string,
+    resolvedAt: string,
+    appliedRevisionId?: string,
   ): Promise<LearningProposal | undefined>;
 }
 

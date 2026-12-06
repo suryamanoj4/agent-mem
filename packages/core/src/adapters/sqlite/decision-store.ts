@@ -1,6 +1,7 @@
 import type { Decision, DecisionType } from "../../domain/decision.js";
 import type { DecisionSearchInput, DecisionStore, NewDecision } from "../../ports/stores.js";
 import type { SqliteDatabase } from "./driver.js";
+import { toFtsQuery } from "./fts.js";
 import {
   asBoolean,
   asObject,
@@ -47,15 +48,6 @@ function normalizeLimit(limit: number | undefined): number {
     return DEFAULT_LIMIT;
   }
   return Math.max(1, Math.min(MAX_LIMIT, Math.trunc(limit)));
-}
-
-/**
- * Convert user input into a safe FTS5 query. We intentionally treat every token
- * as a quoted literal phrase, so punctuation cannot become an operator.
- */
-export function toFtsQuery(query: string): string {
-  const tokens = query.match(/[\p{L}\p{N}_]+/gu) ?? [];
-  return tokens.map((token) => `"${token.replaceAll('"', '""')}"`).join(" AND ");
 }
 
 export class SqliteDecisionStore implements DecisionStore {

@@ -9,6 +9,7 @@ import type {
 } from "../../domain/memory.js";
 import type { MemoryStore } from "../../ports/stores.js";
 import type { SqliteDatabase } from "./driver.js";
+import { toFtsQuery } from "./fts.js";
 import { asNumber, asOptionalString, asString, optional, type SqliteRow } from "./row-helpers.js";
 import { resolveStoreOptions, type StoreOptions } from "./store-options.js";
 
@@ -168,6 +169,40 @@ export class SqliteMemoryStore implements MemoryStore {
                ORDER BY updated_at DESC`,
             )
             .all<SqliteRow>(projectKey);
+
+    return rows.map(mapMemory).filter((entry): entry is MemoryEntry => entry !== undefined);
+  }
+
+  async search(
+    query: string,
+    options: { scope?: MemoryScope; projectKey?: string; limit?: number } = {},
+  ): Promise<readonly MemoryEntry[]> {
+    const ftsQuery = toFtsQuery(query);
+    if (ftsQuery.length === 0) {
+      return [];
+    }
+
+    const clauses = ["memory_fts MATCH ?", "m.status = 'active'"];
+    const params: (string | number)[] = [ftsQuery];
+    if (options.scope !== undefined) {
+      clauses.push("m.scope = ?");
+      params.push(options.scope);
+    }
+    if (options.projectKey !== undefined) {
+      clauses.push("m.project_key = ?");
+      params.push(options.projectKey);
+    }
+    params.push(Math.max(1, Math.min(options.limit ?? 20, 100)));
+
+    const rows = this.database
+      .prepare(
+        `SELECT m.* FROM memory_entries m
+         JOIN memory_fts ON memory_fts.rowid = m.rowid
+         WHERE ${clauses.join(" AND ")}
+         ORDER BY m.updated_at DESC
+         LIMIT ?`,
+      )
+      .all<SqliteRow>(...params);
 
     return rows.map(mapMemory).filter((entry): entry is MemoryEntry => entry !== undefined);
   }

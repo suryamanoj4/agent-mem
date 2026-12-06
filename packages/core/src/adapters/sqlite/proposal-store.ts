@@ -25,6 +25,9 @@ function mapProposal(row: SqliteRow | undefined): LearningProposal | undefined {
     id: asString(row.id),
     kind: asString(row.kind, "memory_add") as ProposalKind,
     scope: asString(row.scope),
+    ...optional(asOptionalString(row.project_key), "projectKey"),
+    ...optional(asOptionalString(row.session_id), "sessionId"),
+    ...optional(asOptionalString(row.memory_kind), "memoryKind"),
     targetType: asString(row.target_type),
     ...optional(asOptionalString(row.target_id), "targetId"),
     ...optional(asOptionalString(row.target_path), "targetPath"),
@@ -50,15 +53,19 @@ export class SqliteProposalStore implements ProposalStore {
     this.database
       .prepare(
         `INSERT INTO learning_proposals (
-          id, kind, scope, target_type, target_id, target_path, base_version,
-          base_hash, proposed_content, diff, evidence, confidence, status,
-          source, review_run_id, created_at, resolved_at, applied_revision_id
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          id, kind, scope, project_key, session_id, memory_kind, target_type,
+          target_id, target_path, base_version, base_hash, proposed_content,
+          diff, evidence, confidence, status, source, review_run_id, created_at,
+          resolved_at, applied_revision_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         proposal.id,
         proposal.kind,
         proposal.scope,
+        proposal.projectKey ?? null,
+        proposal.sessionId ?? null,
+        proposal.memoryKind ?? null,
         proposal.targetType,
         proposal.targetId ?? null,
         proposal.targetPath ?? null,
@@ -107,6 +114,21 @@ export class SqliteProposalStore implements ProposalStore {
     this.database
       .prepare("UPDATE learning_proposals SET status = ?, resolved_at = ? WHERE id = ?")
       .run(status, resolvedAt, id);
+    return this.getById(id);
+  }
+
+  async markApplied(
+    id: string,
+    resolvedAt: string,
+    appliedRevisionId?: string,
+  ): Promise<LearningProposal | undefined> {
+    this.database
+      .prepare(
+        `UPDATE learning_proposals
+         SET status = 'applied', resolved_at = ?, applied_revision_id = ?
+         WHERE id = ?`,
+      )
+      .run(resolvedAt, appliedRevisionId ?? null, id);
     return this.getById(id);
   }
 }

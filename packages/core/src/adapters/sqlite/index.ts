@@ -12,6 +12,7 @@ import type { StoreOptions } from "./store-options.js";
 export * from "./activity-store.js";
 export * from "./decision-store.js";
 export * from "./driver.js";
+export * from "./fts.js";
 export * from "./lock-store.js";
 export * from "./memory-store.js";
 export * from "./migrations.js";
