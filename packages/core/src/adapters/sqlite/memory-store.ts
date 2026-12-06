@@ -189,7 +189,9 @@ export class SqliteMemoryStore implements MemoryStore {
       params.push(options.scope);
     }
     if (options.projectKey !== undefined) {
-      clauses.push("m.project_key = ?");
+      clauses.push(
+        "(m.project_key = ? OR (m.project_key IS NULL AND m.scope IN ('user', 'agent')))",
+      );
       params.push(options.projectKey);
     }
     params.push(Math.max(1, Math.min(options.limit ?? 20, 100)));

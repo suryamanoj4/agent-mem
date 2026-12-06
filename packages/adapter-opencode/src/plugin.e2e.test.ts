@@ -1,0 +1,678 @@
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { afterEach, describe, expect, it } from "vitest";
+import plugin from "./index.js";
+import type { OpenCodeContext } from "./types.js";
+
+interface ToolResult {
+  readonly content: string;
+  readonly metadata?: Record<string, unknown>;
+}
+
+interface RegisteredTool {
+  readonly name: string;
+  readonly execute: (input: unknown, context: Record<string, unknown>) => Promise<ToolResult>;
+}
+
+interface RegisteredCommand {
+  readonly name: string;
+  readonly execute: (input: {
+    readonly sessionID: string;
+    readonly prompt: { readonly text: string };
+  }) => Promise<void>;
+}
+
+type Hook = (event: Record<string, unknown>) => Promise<void> | void;
+
+interface FakeHostSkill {
+  readonly id: string;
+  readonly name: string;
+  readonly description?: string;
+  readonly path: string;
+  readonly content: string;
+  readonly autoinvoke?: boolean;
+}
+
+interface Harness {
+  readonly root: string;
+  readonly home: string;
+  readonly projectRoot: string;
+  readonly databasePath: string;
+  readonly context: OpenCodeContext;
+  readonly tools: Map<string, RegisteredTool>;
+  readonly commands: Map<string, RegisteredCommand>;
+  readonly sessionHooks: Map<string, Hook[]>;
+  readonly toolHooks: Map<string, Hook[]>;
+  readonly synthetic: Array<{ sessionID: string; text: string; description?: string }>;
+  readonly externalSkills: FakeHostSkill[];
+  readonly generatedPrompts: string[];
+  readonly state: {
+    transcript: unknown[];
+    reviewResponse: string;
+    reloadCount: number;
+    closed: boolean;
+  };
+  cleanup(): Promise<void>;
+}
+
+const PROJECT_ID = "project-e2e";
+const WORKSTREAM = "workstream-e2e";
+
+function fakeSkill(id: string, path: string): FakeHostSkill {
+  return {
+    id,
+    name: id,
+    description: `Description for ${id}`,
+    path,
+    content: "---\nname: placeholder\n---\n",
+    autoinvoke: true,
+  };
+}
+
+async function createHarness(
+  options: {
+    readonly config?: Record<string, unknown>;
+    readonly externalSkills?: readonly FakeHostSkill[];
+  } = {},
+): Promise<Harness> {
+  const root = mkdtempSync(join(tmpdir(), "agent-mem-e2e-"));
+  const home = join(root, "home");
+  const projectRoot = join(root, "project");
+  const globalSkillsDir = join(root, "global-skills");
+  const databasePath = join(home, "agent-mem.db");
+
+  const tools = new Map<string, RegisteredTool>();
+  const commands = new Map<string, RegisteredCommand>();
+  const sessionHooks = new Map<string, Hook[]>();
+  const toolHooks = new Map<string, Hook[]>();
+  const synthetic: Array<{ sessionID: string; text: string; description?: string }> = [];
+  const externalSkills = [...(options.externalSkills ?? [])];
+  const generatedPrompts: string[] = [];
+  const state = {
+    transcript: [
+      { type: "user", text: "I prefer concise answers. Next time run the release checklist." },
+      { type: "assistant", content: [{ type: "text", text: "Understood." }] },
+    ] as unknown[],
+    reviewResponse: "[]",
+    reloadCount: 0,
+    closed: false,
+  };
+
+  const context = {
+    options: {
+      dataDir: home,
+      globalSkillsDir,
+      workstream: WORKSTREAM,
+      config: options.config ?? { review: { mode: "off" } },
+    },
+    location: {
+      directory: projectRoot,
+      workspaceID: "workspace-e2e",
+      project: { id: PROJECT_ID, canonical: projectRoot, directory: projectRoot },
+    },
+    tool: {
+      transform: async (transform: (editor: unknown) => void) => {
+        const editor = {
+          namespace: () => undefined,
+          add: (tool: RegisteredTool) => {
+            tools.set(tool.name, tool);
+          },
+        };
+        transform(editor);
+      },
+      hook: (name: string, hook: Hook) => {
+        const hooks = toolHooks.get(name) ?? [];
+        hooks.push(hook);
+        toolHooks.set(name, hooks);
+      },
+    },
+    session: {
+      hook: (name: string, hook: Hook) => {
+        const hooks = sessionHooks.get(name) ?? [];
+        hooks.push(hook);
+        sessionHooks.set(name, hooks);
+      },
+      synthetic: async (input: { sessionID: string; text: string; description?: string }) => {
+        synthetic.push(input);
+      },
+      context: async () => state.transcript,
+      get: async ({ sessionID }: { sessionID: string }) => ({
+        id: sessionID,
+        parentID: "session-parent",
+        agent: "build",
+      }),
+    },
+    command: {
+      transform: async (transform: (editor: unknown) => void) => {
+        const editor = {
+          add: (command: RegisteredCommand) => {
+            commands.set(command.name, command);
+          },
+        };
+        transform(editor);
+      },
+    },
+    skill: {
+      list: async () => ({ data: externalSkills }),
+      reload: async () => {
+        state.reloadCount += 1;
+      },
+    },
+    experimental: {
+      generate: {
+        text: async ({ prompt }: { prompt: string }) => {
+          generatedPrompts.push(prompt);
+          return { text: state.reviewResponse };
+        },
+      },
+    },
+  } as unknown as OpenCodeContext;
+
+  const cleanup = await plugin.setup(context);
+  return {
+    root,
+    home,
+    projectRoot,
+    databasePath,
+    context,
+    tools,
+    commands,
+    sessionHooks,
+    toolHooks,
+    synthetic,
+    externalSkills,
+    generatedPrompts,
+    state,
+    async cleanup() {
+      await cleanup?.();
+      state.closed = true;
+    },
+  };
+}
+
+function parse<T>(result: ToolResult): T {
+  return JSON.parse(result.content) as T;
+}
+
+async function callTool<T = unknown>(
+  harness: Harness,
+  name: string,
+  input: unknown,
+  sessionID = "session-1",
+  agent = "build",
+): Promise<T> {
+  const tool = harness.tools.get(name);
+  if (tool === undefined) {
+    throw new Error(`Tool ${name} was not registered`);
+  }
+  const result = await tool.execute(input, {
+    sessionID,
+    agent,
+    messageID: "message-1",
+    id: `call-${name}`,
+  });
+  if (result.metadata?.isError === true) {
+    throw new Error(result.content);
+  }
+  return parse<T>(result);
+}
+
+async function callCommand(
+  harness: Harness,
+  name: string,
+  text: string,
+  sessionID = "session-1",
+): Promise<string> {
+  const command = harness.commands.get(name);
+  if (command === undefined) {
+    throw new Error(`Command ${name} was not registered`);
+  }
+  await command.execute({ sessionID, prompt: { text } });
+  const last = harness.synthetic.at(-1);
+  return last?.text ?? "";
+}
+
+async function runSessionHook(
+  harness: Harness,
+  name: string,
+  event: Record<string, unknown>,
+): Promise<void> {
+  for (const hook of harness.sessionHooks.get(name) ?? []) {
+    await hook(event);
+  }
+}
+
+async function runToolHook(
+  harness: Harness,
+  name: string,
+  event: Record<string, unknown>,
+): Promise<void> {
+  for (const hook of harness.toolHooks.get(name) ?? []) {
+    await hook(event);
+  }
+}
+
+function contextEvent(sessionID: string, agent = "build") {
+  return {
+    sessionID,
+    agent,
+    model: {},
+    system: [] as Array<{ type: string; text: string }>,
+    messages: [],
+    options: {},
+    tools: {},
+  };
+}
+
+async function waitFor(check: () => Promise<boolean>, timeoutMs = 2_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await check()) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  throw new Error("Timed out waiting for condition");
+}
+
+describe("OpenCode plugin end to end", () => {
+  let harness: Harness | undefined;
+
+  afterEach(async () => {
+    await harness?.cleanup();
+    if (harness !== undefined) {
+      rmSync(harness.root, { recursive: true, force: true });
+    }
+    harness = undefined;
+  });
+
+  it("runs memory, decisions, locks, context, status, and approval flows", async () => {
+    harness = await createHarness({
+      externalSkills: [
+        fakeSkill("global-review", join("/tmp", "external-skills", "global-review", "SKILL.md")),
+      ],
+    });
+
+    const initial = contextEvent("session-1");
+    await runSessionHook(harness, "context", initial);
+    expect(initial.system[0]?.text).toContain("global-review");
+    expect(initial.system[0]?.text).toContain("Description for global-review");
+    expect(initial.system[0]?.text).toContain("skills_index");
+
+    const preferText = await callCommand(harness, "memory-prefer", "Prefer concise answers.");
+    expect(preferText).toContain("applied");
+
+    const refreshed = await callTool<{ renderedText: string }>(
+      harness,
+      "context",
+      { refresh: true },
+      "session-1",
+      "build",
+    );
+    expect(refreshed.renderedText).toContain("Prefer concise answers.");
+    expect(refreshed.renderedText).toContain("global-review");
+
+    const agentMemory = await callTool<{
+      status: string;
+      proposal: { id: string };
+    }>(harness, "remember", {
+      scope: "agent",
+      kind: "lesson",
+      content: "Run the test suite before committing.",
+    });
+    expect(agentMemory.status).toBe("pending_approval");
+
+    const approvedAgent = await callCommand(harness, "memory-approve", agentMemory.proposal.id);
+    expect(approvedAgent).toContain("applied");
+
+    const projectMemory = await callTool<{
+      status: string;
+      proposal: { id: string };
+    }>(harness, "remember", {
+      scope: "project",
+      kind: "convention",
+      content: "Use conventional commit messages.",
+    });
+    expect(projectMemory.status).toBe("pending_approval");
+
+    const projectApproved = await callCommand(harness, "memory-approve", projectMemory.proposal.id);
+    expect(projectApproved).toContain("applied");
+
+    const searchResult = await callTool<{ length?: number } | unknown[]>(harness, "search", {
+      query: "concise",
+    });
+    expect(Array.isArray(searchResult) ? searchResult.length : searchResult).toBeTruthy();
+
+    const decision = await callTool<{ id: string; content: { summary: string } }>(
+      harness,
+      "decision_record",
+      {
+        decisionType: "architecture",
+        summary: "Use SQLite WAL for shared local memory.",
+        tags: ["sqlite", "storage"],
+        idempotencyKey: "decision-e2e",
+      },
+    );
+    expect(decision.content.summary).toContain("SQLite");
+
+    const duplicate = await callTool<{ id: string }>(harness, "decision_record", {
+      decisionType: "architecture",
+      summary: "Use SQLite WAL for shared local memory.",
+      idempotencyKey: "decision-e2e",
+    });
+    expect(duplicate.id).toBe(decision.id);
+
+    const decisions = await callTool<Array<{ content: { summary: string } }>>(
+      harness,
+      "decision_search",
+      { query: "SQLite" },
+    );
+    expect(decisions.some((item) => item.content.summary.includes("SQLite"))).toBe(true);
+
+    const lock = await callTool<{ acquired: boolean; lock: { path: string } }>(harness, "lock", {
+      path: "src/app.ts",
+      mode: "strict",
+    });
+    expect(lock.acquired).toBe(true);
+    expect(lock.lock.path).toBe("src/app.ts");
+
+    let blocked = false;
+    try {
+      await runToolHook(harness, "execute.before", {
+        tool: "edit",
+        input: { path: "src/app.ts" },
+        sessionID: "session-2",
+        agent: "build",
+      });
+    } catch {
+      blocked = true;
+    }
+    expect(blocked).toBe(true);
+
+    await runToolHook(harness, "execute.before", {
+      tool: "edit",
+      input: { path: join(harness.projectRoot, "src", "app.ts") },
+      sessionID: "session-1",
+      agent: "build",
+    });
+    await runToolHook(harness, "execute.after", {
+      tool: "edit",
+      status: "completed",
+      input: { path: "src/app.ts" },
+      sessionID: "session-1",
+      agent: "build",
+    });
+
+    const status = await callTool<{ pendingProposals: number }>(harness, "status", {});
+    expect(status.pendingProposals).toBe(0);
+
+    const releases = await callTool<{ released: boolean }>(harness, "unlock", {
+      path: "src/app.ts",
+    });
+    expect(releases.released).toBe(true);
+
+    const lockStatus = await callTool<unknown[]>(harness, "lock_status", {});
+    expect(lockStatus).toEqual([]);
+
+    const activity = new DatabaseSync(harness.databasePath);
+    try {
+      const rows = activity
+        .prepare("SELECT kind, path FROM activity WHERE host_session_id = ?")
+        .all("session-1") as Array<{ kind: string; path: string }>;
+      expect(rows.some((row) => row.kind === "edit" && row.path === "src/app.ts")).toBe(true);
+    } finally {
+      activity.close();
+    }
+
+    const rejectTarget = await callTool<{ proposal: { id: string } }>(harness, "remember", {
+      scope: "agent",
+      kind: "fact",
+      content: "This proposal should be rejected.",
+    });
+    const rejectText = await callCommand(harness, "memory-reject", rejectTarget.proposal.id);
+    expect(rejectText).toContain("rejected");
+
+    const memoryCommand = await callCommand(harness, "memory", "");
+    expect(memoryCommand).toContain("active memories");
+
+    const searchCommand = await callCommand(harness, "memory-search", "conventional");
+    expect(searchCommand).toContain("conventional");
+
+    const refreshedCommand = await callCommand(harness, "memory-refresh", "");
+    expect(refreshedCommand).toContain("snapshot refreshed");
+  });
+
+  it("runs skill create, patch, archive, review, compaction, fork, and idle flows", async () => {
+    harness = await createHarness({
+      config: { review: { mode: "off" } },
+      externalSkills: [
+        fakeSkill(
+          "external-release",
+          join("/tmp", "external-skills", "external-release", "SKILL.md"),
+        ),
+      ],
+    });
+
+    const created = await callTool<{
+      status: string;
+      proposal: { id: string };
+      warnings: unknown[];
+    }>(harness, "skill_create", {
+      scope: "global",
+      name: "release-check",
+      description: "Verify a release before publishing.",
+      content:
+        "---\nname: release-check\ndescription: Verify a release before publishing.\n---\n\n## When to Use\n\nBefore publishing.\n\n## Procedure\n\nRun tests.\n\n## Verification\n\nCheck the build.",
+    });
+    expect(created.status).toBe("pending_approval");
+    expect(created.warnings).toEqual([]);
+
+    const createApproval = await callCommand(
+      harness,
+      "memory-approve",
+      (created as { proposal: { id: string } }).proposal.id,
+    );
+    expect(createApproval).toContain("applied");
+    expect(harness.state.reloadCount).toBe(1);
+
+    const skills = await callTool<Array<{ id: string; path: string; version: number }>>(
+      harness,
+      "skill_list",
+      {},
+    );
+    const managed = skills.find((skill) => skill.path.includes("release-check"));
+    expect(managed).toBeDefined();
+    expect(existsSync(managed?.path ?? "")).toBe(true);
+    expect(readFileSync(managed?.path ?? "", "utf8")).toContain("release-check");
+
+    const patched = await callTool<{
+      status: string;
+      proposal: { id: string };
+    }>(harness, "skill_patch", {
+      skillId: managed?.id,
+      content:
+        "---\nname: release-check\ndescription: Verify a release before publishing.\n---\n\n## When to Use\n\nBefore publishing.\n\n## Procedure\n\nRun tests and smoke checks.\n\n## Verification\n\nCheck the build and changelog.",
+    });
+    expect(patched.status).toBe("pending_approval");
+    await callCommand(harness, "memory-approve", patched.proposal.id);
+    expect(readFileSync(managed?.path ?? "", "utf8")).toContain("smoke checks");
+
+    const patchedSkills = await callTool<Array<{ id: string; version: number }>>(
+      harness,
+      "skill_list",
+      {},
+    );
+    expect(patchedSkills.find((skill) => skill.id === managed?.id)?.version).toBe(2);
+
+    const commandSkill = await callTool<{ status: string; proposal: { id: string } }>(
+      harness,
+      "skill_create",
+      {
+        scope: "global",
+        name: "command-skill",
+        description: "A skill created for command testing.",
+        content:
+          "---\nname: command-skill\ndescription: A skill created for command testing.\n---\n\n## Procedure\n\nDo the thing.",
+      },
+    );
+    expect(commandSkill.status).toBe("pending_approval");
+    await callCommand(harness, "memory-approve", commandSkill.proposal.id);
+    const commandSkills = await callTool<Array<{ id: string; name: string }>>(
+      harness,
+      "skill_list",
+      {},
+    );
+    const commandManaged = commandSkills.find((skill) => skill.name === "command-skill");
+    expect(commandManaged).toBeDefined();
+
+    const archiveProposal = await callTool<{
+      status: string;
+      proposal: { id: string };
+    }>(harness, "skill_archive", { skillId: commandManaged?.id });
+    expect(archiveProposal.status).toBe("pending_approval");
+    await callCommand(harness, "memory-approve", archiveProposal.proposal.id);
+    const archivedSkills = await callTool<Array<{ id: string; status: string; path: string }>>(
+      harness,
+      "skill_list",
+      {},
+    );
+    expect(archivedSkills.find((skill) => skill.id === commandManaged?.id)).toBeUndefined();
+    const archivedDb = new DatabaseSync(harness.databasePath);
+    try {
+      const row = archivedDb
+        .prepare("SELECT status, path FROM skills WHERE id = ?")
+        .get(commandManaged?.id) as { status: string; path: string } | undefined;
+      expect(row?.status).toBe("archived");
+      expect(row?.path).toContain("global-skills/agent-mem/");
+    } finally {
+      archivedDb.close();
+    }
+    expect(existsSync(join(harness.home, "archive", "skills"))).toBe(true);
+    expect(readdirSync(join(harness.home, "archive", "skills")).length).toBeGreaterThan(0);
+
+    harness.state.reviewResponse = JSON.stringify([
+      {
+        kind: "memory_add",
+        scope: "user",
+        memoryKind: "preference",
+        proposedContent: "Prefer small, reviewable commits.",
+        evidence: ["I prefer small commits."],
+        confidence: 0.9,
+      },
+      {
+        kind: "skill_create",
+        scope: "global",
+        name: "review-before-merge",
+        description: "Review the diff and tests before merging.",
+        proposedContent:
+          "---\nname: review-before-merge\ndescription: Review the diff and tests before merging.\n---\n\n## Procedure\n\nReview the diff.",
+        evidence: ["We do this every merge."],
+        confidence: 0.8,
+      },
+      {
+        kind: "skill_patch",
+        skillId: managed?.id,
+        proposedContent:
+          "---\nname: release-check\ndescription: Verify a release before publishing.\n---\n\n## Procedure\n\nRun the full release checklist.",
+        evidence: ["The checklist changed."],
+        confidence: 0.7,
+      },
+    ]);
+
+    const reviewText = await callCommand(harness, "memory-review", "");
+    expect(reviewText).toContain("3 proposals");
+    expect(harness.generatedPrompts.at(-1)).toContain("Managed skills");
+    expect(harness.generatedPrompts.at(-1)).toContain("external-release (external, read-only)");
+
+    const pending = await callTool<Array<{ id: string; kind: string }>>(harness, "proposal_list", {
+      status: "pending",
+    });
+    const reviewMemory = pending.find((proposal) => proposal.kind === "memory_add");
+    const reviewSkill = pending.find((proposal) => proposal.kind === "skill_create");
+    const reviewPatch = pending.find((proposal) => proposal.kind === "skill_patch");
+    expect(reviewMemory).toBeDefined();
+    expect(reviewSkill).toBeDefined();
+    expect(reviewPatch).toBeDefined();
+
+    await callCommand(harness, "memory-approve", reviewMemory?.id ?? "");
+    await callCommand(harness, "memory-approve", reviewSkill?.id ?? "");
+    await callCommand(harness, "memory-approve", reviewPatch?.id ?? "");
+    expect(readFileSync(managed?.path ?? "", "utf8")).toContain("full release checklist");
+
+    const skillListCommand = await callCommand(harness, "skill-list", "");
+    expect(skillListCommand).toContain("release-check");
+
+    harness.state.reviewResponse = JSON.stringify([
+      {
+        kind: "skill_patch",
+        skillId: "external-release",
+        proposedContent: "---\nname: external-release\n---\n\n## Procedure\n\nDo not write this.",
+      },
+    ]);
+    const externalReview = await callCommand(harness, "memory-review", "");
+    expect(externalReview).toContain("0 proposals");
+
+    const parent = contextEvent("session-1");
+    await runSessionHook(harness, "context", parent);
+    expect(parent.system).toHaveLength(1);
+
+    const compaction = contextEvent("session-1");
+    await runSessionHook(harness, "compaction", compaction);
+    expect(compaction.system).toHaveLength(1);
+    expect(compaction.system[0]?.text).toContain("agent_memory_compaction");
+
+    await runSessionHook(harness, "fork", { sessionID: "session-child" });
+    const childContext = await callTool<{ renderedText: string }>(
+      harness,
+      "context",
+      {},
+      "session-child",
+      "build",
+    );
+    expect(childContext.renderedText).toBe(
+      (await callTool<{ renderedText: string }>(harness, "context", {}, "session-1", "build"))
+        .renderedText,
+    );
+
+    await callTool(harness, "lock", { path: "src/release.ts", mode: "strict" });
+    await runSessionHook(harness, "experimental.idle", {
+      sessionID: "session-1",
+      background: [],
+    });
+    const locksAfterIdle = await callTool<unknown[]>(harness, "lock_status", {});
+    expect(locksAfterIdle).toEqual([]);
+  });
+
+  it("performs automatic idle review when review mode is auto", async () => {
+    harness = await createHarness({
+      config: { review: { mode: "auto", everyTurns: 1 } },
+    });
+    harness.state.reviewResponse = JSON.stringify([
+      {
+        kind: "memory_add",
+        scope: "user",
+        memoryKind: "preference",
+        proposedContent: "Prefer explicit error handling.",
+        evidence: ["I prefer explicit errors."],
+        confidence: 0.8,
+      },
+    ]);
+
+    await runSessionHook(harness, "experimental.idle", {
+      sessionID: "session-1",
+      background: [],
+    });
+
+    await waitFor(async () => {
+      const proposals = await callTool<Array<{ kind: string }>>(harness, "proposal_list", {
+        status: "pending",
+      });
+      return proposals.some((proposal) => proposal.kind === "memory_add");
+    });
+
+    expect(harness.generatedPrompts).toHaveLength(1);
+    expect(harness.generatedPrompts[0]).toContain("background reviewer for agent-mem");
+  });
+});

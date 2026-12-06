@@ -131,7 +131,7 @@ export class SqliteSkillStore implements SkillStore {
       params.push(scope);
     }
     if (projectKey !== undefined) {
-      clauses.push("project_key = ?");
+      clauses.push("(project_key IS NULL OR project_key = ?)");
       params.push(projectKey);
     }
     const rows = this.database

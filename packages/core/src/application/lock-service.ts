@@ -113,10 +113,10 @@ export class LockService {
     ownerActor: string,
     mode: LockMode = this.deps.config.locks.mode,
   ): Promise<void> {
-    if (mode === "advisory") {
+    const existing = await this.deps.store.get(scopeKey, normalizeLockPath(path));
+    if ((existing?.mode ?? mode) === "advisory") {
       return;
     }
-    const existing = await this.deps.store.get(scopeKey, normalizeLockPath(path));
     if (existing !== undefined && existing.ownerActor !== ownerActor) {
       throw new LockedError(scopeKey, existing.path, existing.ownerActor);
     }

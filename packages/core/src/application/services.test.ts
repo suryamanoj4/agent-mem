@@ -96,6 +96,20 @@ describe("memory service", () => {
     }
   });
 
+  it("includes global user memory in project-scoped search", async () => {
+    const { memory } = services();
+    await memory.remember({
+      scope: "user",
+      kind: "preference",
+      content: "Prefer concise answers.",
+      source: "user",
+    });
+
+    const results = await memory.search("concise", { projectKey: "project-a" });
+
+    expect(results.map((entry) => entry.content)).toContain("Prefer concise answers.");
+  });
+
   it("stages project memory for approval and applies it after approval", async () => {
     const { memory, proposals } = services();
     const remembered = await memory.remember({

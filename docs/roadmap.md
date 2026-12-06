@@ -12,6 +12,9 @@ This is a delivery sequence, not a promise of dates.
 - Phase 5 is in progress: the generic CLI adapter supports status, context,
   memory, proposal approval, managed-skill administration, and an idempotent
   importer for legacy decision databases. A second host adapter is still open.
+- The OpenCode adapter has end-to-end coverage for tools, hooks, commands,
+  memory, decisions, locks, managed skills, review proposals, compaction, fork,
+  and idle behavior.
 
 ## Phase 0 — Fresh foundation
 
