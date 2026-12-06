@@ -1,8 +1,7 @@
 {
   "name": "@agent-mem/cli",
-  "version": "0.0.0",
-  "private": true,
-  "description": "Command-line adapter for agent-mem.",
+  "version": "0.1.0",
+  "description": "Command-line adapter and setup tool for agent-mem.",
   "license": "MIT",
   "type": "module",
   "main": "./dist/index.js",
@@ -17,8 +16,24 @@
     "agent-mem": "./dist/bin.js"
   },
   "files": [
-    "dist"
+    "dist/**/*.js",
+    "dist/**/*.d.ts",
+    "README.md",
+    "LICENSE"
   ],
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/suryamanoj4/agent-mem.git",
+    "directory": "packages/adapter-cli"
+  },
+  "homepage": "https://github.com/suryamanoj4/agent-mem#readme",
+  "bugs": {
+    "url": "https://github.com/suryamanoj4/agent-mem/issues"
+  },
   "engines": {
     "node": ">=22"
   },
@@ -26,6 +41,6 @@
     "build": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@agent-mem/core": "0.0.0"
+    "@agent-mem/core": "0.1.0"
   }
 }

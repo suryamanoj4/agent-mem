@@ -1,7 +1,6 @@
 {
   "name": "@agent-mem/core",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "description": "Host-agnostic memory and learning core for coding agents.",
   "license": "MIT",
   "type": "module",
@@ -26,9 +25,24 @@
     }
   },
   "files": [
-    "dist"
+    "dist/**/*.js",
+    "dist/**/*.d.ts",
+    "README.md",
+    "LICENSE"
   ],
   "sideEffects": false,
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/suryamanoj4/agent-mem.git",
+    "directory": "packages/core"
+  },
+  "homepage": "https://github.com/suryamanoj4/agent-mem#readme",
+  "bugs": {
+    "url": "https://github.com/suryamanoj4/agent-mem/issues"
+  },
   "engines": {
     "node": ">=22"
   },

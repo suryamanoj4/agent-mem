@@ -1,8 +1,7 @@
 {
   "name": "@agent-mem/opencode",
-  "version": "0.0.0",
-  "private": true,
-  "description": "OpenCode adapter for agent-mem.",
+  "version": "0.1.0",
+  "description": "OpenCode plugin adapter for agent-mem.",
   "license": "MIT",
   "type": "module",
   "main": "./dist/index.js",
@@ -18,9 +17,24 @@
     }
   },
   "files": [
-    "dist"
+    "dist/**/*.js",
+    "dist/**/*.d.ts",
+    "README.md",
+    "LICENSE"
   ],
   "sideEffects": false,
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/suryamanoj4/agent-mem.git",
+    "directory": "packages/adapter-opencode"
+  },
+  "homepage": "https://github.com/suryamanoj4/agent-mem#readme",
+  "bugs": {
+    "url": "https://github.com/suryamanoj4/agent-mem/issues"
+  },
   "engines": {
     "node": ">=22"
   },
@@ -28,7 +42,7 @@
     "build": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@agent-mem/core": "0.0.0",
+    "@agent-mem/core": "0.1.0",
     "@opencode/plugin": "^2.4.5"
   }
 }

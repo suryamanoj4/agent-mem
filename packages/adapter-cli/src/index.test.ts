@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -224,6 +224,36 @@ describe("CLI adapter", () => {
     ]);
     expect(repeated.code).toBe(0);
     expect(parseJson(repeated.stdout)).toMatchObject({ imported: 0, skippedExisting: 1 });
+  });
+
+  it("sets up OpenCode with a local plugin shim and default config", async () => {
+    const pluginDir = join(home, "plugin");
+    const opencodeDir = join(home, "opencode");
+    await mkdir(join(pluginDir, "dist"), { recursive: true });
+    await writeFile(join(pluginDir, "dist", "index.js"), "export default {};\n", "utf8");
+
+    const result = await runCli([
+      "setup",
+      "opencode",
+      "--home",
+      home,
+      "--opencode-dir",
+      opencodeDir,
+      "--local-plugin",
+      pluginDir,
+    ]);
+
+    expect(result.code).toBe(0);
+    expect(
+      parseJson<{ plugin: { mode: string; shim: string } }>(result.stdout).plugin,
+    ).toMatchObject({
+      mode: "local",
+      shim: join(opencodeDir, "plugins", "agent-mem.ts"),
+    });
+    expect(await readFile(join(home, "config.json"), "utf8")).toContain('"review"');
+    expect(await readFile(join(opencodeDir, "plugins", "agent-mem.ts"), "utf8")).toContain(
+      join(pluginDir, "dist", "index.js"),
+    );
   });
 
   it("lints skill content and fails only on hard errors", async () => {

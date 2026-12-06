@@ -65,6 +65,77 @@ Additional adapters can be added without changing the core. MCP is intentionally
 not part of the v1 architecture; it can return later as an optional compatibility
 adapter if a target harness needs one.
 
+## Install
+
+### One command from source
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/suryamanoj4/agent-mem/main/install.sh | bash
+```
+
+The installer:
+
+1. Clones the repository to `~/.local/share/agent-mem` (override with
+   `AGENT_MEM_SRC`).
+2. Installs dependencies and builds the workspace.
+3. Adds a launcher at `~/.local/bin/agent-mem` (override with
+   `AGENT_MEM_BIN_DIR`).
+4. Creates `~/.agent-mem/config.json` and the SQLite database on first use.
+5. Registers the OpenCode plugin through a local shim at
+   `~/.config/opencode/plugins/agent-mem.ts`.
+
+If `~/.local/bin` is not on your `PATH`, the installer prints the export line to
+add to your shell profile. Then start a new OpenCode session.
+
+### npm package
+
+Once the packages are published:
+
+```sh
+npm install -g @agent-mem/cli
+agent-mem setup opencode
+```
+
+`agent-mem setup opencode` runs `opencode plugin add @agent-mem/opencode@latest`
+and initializes the agent-mem home. If you prefer to install the plugin
+separately:
+
+```sh
+opencode plugin add @agent-mem/opencode@latest
+agent-mem setup opencode --skip-plugin
+```
+
+The plugin is also listed by `opencode plugin list`. For a local checkout, use:
+
+```sh
+./install.sh
+# or
+agent-mem setup opencode --local-plugin "$PWD/packages/adapter-opencode"
+```
+
+### Setup options
+
+```text
+agent-mem setup opencode [options]
+
+--scope global|project   Where to register the plugin (default: global)
+--local-plugin <dir>     Register a built local plugin directory
+--package <spec>         npm package spec (default: @agent-mem/opencode@latest)
+--opencode-dir <dir>     OpenCode config dir (default: ~/.config/opencode)
+--project-dir <dir>      Project root for project-scoped setup
+--skip-plugin            Only create config/home, do not register the plugin
+--force                  Replace an existing non-agent-mem plugin shim
+--dry-run                Print the plan without writing files
+```
+
+Verify after setup:
+
+```text
+/memory                  # in an OpenCode session
+agent_mem_status         # tool call
+agent-mem status         # shell
+```
+
 ## Development
 
 Requires Node.js 22 or newer.
@@ -107,6 +178,21 @@ keys, archived rows are skipped, and timestamps are preserved. Use `--dry-run` t
 inspect counts first.
 
 Use `--home` or `AGENT_MEM_HOME` to point the CLI at a different agent-mem home.
+
+## Publishing
+
+The three scoped packages are publish-ready under `packages/`. From a clean
+checkout:
+
+```sh
+npm login
+npm run check
+npm run pack:all      # writes tarballs to dist-packages/
+npm run publish:all   # publishes core, then opencode, then cli
+```
+
+`@agent-mem/opencode` depends on the exact `@agent-mem/core` version, so publish
+core first. The `publish:all` script does that order for you.
 
 ## Existing skills
 

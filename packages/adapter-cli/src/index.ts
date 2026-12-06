@@ -24,8 +24,10 @@ import {
   type SqliteDatabase,
 } from "@agent-mem/core/sqlite";
 import { importLegacyDecisions } from "./legacy-import.js";
+import { setupOpenCode } from "./setup.js";
 
 export const CLI_ADAPTER_NAME = "@agent-mem/cli";
+const CLI_VERSION = "0.1.0";
 
 const MEMORY_SCOPES: readonly MemoryScope[] = ["user", "agent", "project", "workstream"];
 const MEMORY_KINDS = ["preference", "fact", "convention", "lesson", "constraint"] as const;
@@ -58,12 +60,24 @@ export function helpText(): string {
     "  agent-mem skills patch <id> --content-file <path>",
     "  agent-mem skills archive <id>",
     "  agent-mem import legacy --from <db> [--project <key>] [--dry-run]",
+    "  agent-mem setup opencode [--scope global|project] [--local-plugin <dir>]",
+    "  agent-mem setup opencode [--package <spec>] [--skip-plugin] [--dry-run]",
     "  agent-mem init [--home <dir>]",
     "",
     "Options:",
     "  --home <dir>       agent-mem home (default: $AGENT_MEM_HOME or ~/.agent-mem)",
     "  --project <key>    project key (default: $AGENT_MEM_PROJECT or cwd)",
     "  --workstream <id>  workstream/session id (default: project key)",
+    "",
+    "Setup options:",
+    "  --scope <scope>        global or project for setup opencode",
+    "  --local-plugin <dir>   register a built local plugin directory",
+    "  --package <spec>       npm package spec (default @agent-mem/opencode@latest)",
+    "  --opencode-dir <dir>   OpenCode config directory",
+    "  --project-dir <dir>    project root for project-scoped setup",
+    "  --skip-plugin          create config/home without registering the plugin",
+    "  --force                replace an existing non-agent-mem plugin shim",
+    "  --dry-run              print the plan without writing files",
     "",
     `Core: ${CORE_PACKAGE_NAME}`,
     `Adapter: ${CLI_ADAPTER_NAME}`,
@@ -468,9 +482,42 @@ async function run(runtime: CliRuntime, argv: readonly string[]): Promise<number
   }
 }
 
+async function runSetup(
+  positional: readonly string[],
+  flags: ReadonlyMap<string, string>,
+): Promise<number> {
+  if (positional[1] !== "opencode") {
+    throw new Error("Usage: agent-mem setup opencode [options]");
+  }
+  const scopeValue = flags.get("scope") ?? "global";
+  if (scopeValue !== "global" && scopeValue !== "project") {
+    throw new Error(`Unknown setup scope: ${scopeValue}`);
+  }
+  const localPluginPath = flags.get("local-plugin");
+  const packageSpec = flags.get("package");
+  const opencodeDir = flags.get("opencode-dir");
+  const projectDir = flags.get("project-dir");
+  if (localPluginPath !== undefined && packageSpec !== undefined) {
+    throw new Error("Use either --local-plugin or --package, not both.");
+  }
+  const setup = await setupOpenCode({
+    home: flags.get("home") ?? process.env.AGENT_MEM_HOME ?? "~/.agent-mem",
+    ...(opencodeDir === undefined ? {} : { opencodeDir }),
+    ...(projectDir === undefined ? {} : { projectDir }),
+    scope: scopeValue,
+    ...(localPluginPath === undefined ? {} : { localPluginPath }),
+    ...(packageSpec === undefined ? {} : { packageSpec }),
+    ...(flags.get("skip-plugin") === "true" ? { skipPlugin: true } : {}),
+    ...(flags.get("force") === "true" ? { force: true } : {}),
+    ...(flags.get("dry-run") === "true" ? { dryRun: true } : {}),
+  });
+  print(setup);
+  return 0;
+}
+
 export async function main(argv: readonly string[]): Promise<number> {
   if (argv.includes("--version") || argv.includes("-v")) {
-    process.stdout.write("0.0.0\n");
+    process.stdout.write(`${CLI_VERSION}\n`);
     return 0;
   }
   if (argv.length === 0 || argv.includes("--help") || argv.includes("-h")) {
@@ -480,7 +527,11 @@ export async function main(argv: readonly string[]): Promise<number> {
 
   let runtime: CliRuntime | undefined;
   try {
-    runtime = await openRuntime(parseArgs(argv).flags);
+    const parsed = parseArgs(argv);
+    if (parsed.positional[0] === "setup") {
+      return await runSetup(parsed.positional, parsed.flags);
+    }
+    runtime = await openRuntime(parsed.flags);
     return await run(runtime, argv);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
