@@ -1,5 +1,6 @@
-import { mkdir, rename, rmdir, unlink, writeFile } from "node:fs/promises";
-import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { randomUUID } from "node:crypto";
+import { mkdir, realpath, rename, rmdir, unlink, writeFile } from "node:fs/promises";
+import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import type { SkillProjection } from "../../ports/skills.js";
 
 export interface FileSkillProjectionOptions {
@@ -8,20 +9,35 @@ export interface FileSkillProjectionOptions {
    * beside the active skill file.
    */
   readonly archiveDir?: string;
+  /**
+   * Managed roots. When supplied, writes and removals must resolve inside one
+   * of these directories, including after following symlinked parents.
+   */
+  readonly roots?: readonly string[];
 }
 
 export class FileSkillProjection implements SkillProjection {
-  constructor(private readonly options: FileSkillProjectionOptions = {}) {}
+  private readonly roots: readonly string[];
+
+  constructor(private readonly options: FileSkillProjectionOptions = {}) {
+    this.roots = [
+      ...(options.roots ?? []),
+      ...(options.archiveDir === undefined ? [] : [options.archiveDir]),
+    ].map((root) => resolve(root));
+  }
 
   async write(path: string, content: string): Promise<void> {
     const target = this.assertAbsolute(path);
     await mkdir(dirname(target), { recursive: true });
-    const temporary = join(
-      dirname(target),
-      `.${basename(target)}.tmp-${process.pid}-${Date.now()}`,
-    );
-    await writeFile(temporary, content, { encoding: "utf8", mode: 0o600 });
-    await rename(temporary, target);
+    await this.assertContained(target);
+    const temporary = join(dirname(target), `.${basename(target)}.tmp-${randomUUID()}`);
+    try {
+      await writeFile(temporary, content, { encoding: "utf8", mode: 0o600, flag: "wx" });
+      await rename(temporary, target);
+    } catch (error) {
+      await unlink(temporary).catch(() => undefined);
+      throw error;
+    }
   }
 
   async archive(path: string, content: string): Promise<string> {
@@ -30,9 +46,11 @@ export class FileSkillProjection implements SkillProjection {
     await mkdir(archiveDir, { recursive: true });
     const archived = join(
       archiveDir,
-      `${basename(dirname(target))}-${basename(target)}-${Date.now()}.archived`,
+      `${basename(dirname(target))}-${basename(target)}-${randomUUID()}.archived`,
     );
-    await writeFile(archived, content, { encoding: "utf8", mode: 0o600 });
+    await this.assertContained(target);
+    await this.assertContained(archived);
+    await writeFile(archived, content, { encoding: "utf8", mode: 0o600, flag: "wx" });
     await unlink(target).catch((error: unknown) => {
       if (!isMissingFile(error)) {
         throw error;
@@ -44,6 +62,7 @@ export class FileSkillProjection implements SkillProjection {
 
   async remove(path: string): Promise<void> {
     const target = this.assertAbsolute(path);
+    await this.assertContained(target);
     await unlink(target).catch((error: unknown) => {
       if (!isMissingFile(error)) {
         throw error;
@@ -56,7 +75,32 @@ export class FileSkillProjection implements SkillProjection {
     if (!isAbsolute(path)) {
       throw new Error(`Managed skill path must be absolute: ${path}`);
     }
-    return resolve(path);
+    const target = resolve(path);
+    if (
+      this.roots.length > 0 &&
+      !this.roots.some((root) => target === root || target.startsWith(`${root}${sep}`))
+    ) {
+      throw new Error(`Managed skill path escapes its configured root: ${path}`);
+    }
+    return target;
+  }
+
+  private async assertContained(path: string): Promise<void> {
+    if (this.roots.length === 0) {
+      return;
+    }
+    const parent = dirname(path);
+    for (const root of this.roots) {
+      await mkdir(root, { recursive: true });
+    }
+    const realParent = await realpath(parent);
+    for (const root of this.roots) {
+      const realRoot = await realpath(root);
+      if (realParent === realRoot || realParent.startsWith(`${realRoot}${sep}`)) {
+        return;
+      }
+    }
+    throw new Error(`Managed skill path escapes its configured root: ${path}`);
   }
 }
 

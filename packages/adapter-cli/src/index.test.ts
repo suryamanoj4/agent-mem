@@ -361,15 +361,14 @@ describe("CLI adapter", () => {
         source: string;
       }>();
     current.close();
-    expect(rows).toEqual([
-      {
-        summary: "Chose JWT for auth.",
-        project_key: "demo",
-        idempotency_key: "legacy:1",
-        timestamp: "2023-11-14T22:13:20.000Z",
-        source: "legacy-import",
-      },
-    ]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      summary: "Chose JWT for auth.",
+      project_key: "demo",
+      idempotency_key: expect.stringMatching(/^legacy:[a-f0-9]+:1$/),
+      timestamp: "2023-11-14T22:13:20.000Z",
+      source: "legacy-import",
+    });
 
     const repeated = await runCli([
       "import",

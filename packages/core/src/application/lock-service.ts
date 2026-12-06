@@ -88,7 +88,7 @@ export class LockService {
     ttlSeconds?: number,
   ): Promise<WorkspaceLock | undefined> {
     const normalized = normalizeLockPath(path);
-    const existing = await this.deps.store.get(scopeKey, normalized);
+    const existing = await this.getActive(scopeKey, normalized);
     if (existing === undefined || existing.ownerActor !== ownerActor) {
       return undefined;
     }
@@ -113,7 +113,7 @@ export class LockService {
     ownerActor: string,
     mode: LockMode = this.deps.config.locks.mode,
   ): Promise<void> {
-    const existing = await this.deps.store.get(scopeKey, normalizeLockPath(path));
+    const existing = await this.getActive(scopeKey, normalizeLockPath(path));
     if ((existing?.mode ?? mode) === "advisory") {
       return;
     }
@@ -123,15 +123,33 @@ export class LockService {
   }
 
   async status(scopeKey: string, path: string): Promise<WorkspaceLock | undefined> {
-    return this.deps.store.get(scopeKey, normalizeLockPath(path));
+    return this.getActive(scopeKey, normalizeLockPath(path));
   }
 
   async list(scopeKey: string): Promise<readonly WorkspaceLock[]> {
-    return this.deps.store.listByScope(scopeKey);
+    const now = this.deps.clock.now().toISOString();
+    return (await this.deps.store.listByScope(scopeKey)).filter((lock) => lock.expiresAt > now);
+  }
+
+  private async getActive(scopeKey: string, path: string): Promise<WorkspaceLock | undefined> {
+    const lock = await this.deps.store.get(scopeKey, path);
+    if (lock === undefined) {
+      return undefined;
+    }
+    const now = this.deps.clock.now().toISOString();
+    if (lock.expiresAt <= now) {
+      await this.deps.store.deleteExpired(now);
+      return undefined;
+    }
+    return lock;
   }
 
   async purgeExpired(): Promise<readonly WorkspaceLock[]> {
     const now = this.deps.clock.now().toISOString();
-    return this.deps.store.listExpired(now);
+    const expired = await this.deps.store.listExpired(now);
+    if (expired.length > 0) {
+      await this.deps.store.deleteExpired(now);
+    }
+    return expired;
   }
 }

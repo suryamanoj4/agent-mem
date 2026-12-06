@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import {
@@ -58,6 +58,22 @@ export interface OpenCodeRuntime {
 
 export interface OpenCodeRuntimeDependencies {
   readonly reviewExecutor?: ReviewExecutor;
+  readonly projectRoot?: string;
+}
+
+function readFileConfig(home: string): DeepPartial<AgentMemConfig> {
+  const path = join(home, "config.json");
+  if (!existsSync(path)) {
+    return {};
+  }
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
+    return typeof parsed === "object" && parsed !== null
+      ? (parsed as DeepPartial<AgentMemConfig>)
+      : {};
+  } catch {
+    return {};
+  }
 }
 
 function expandHome(input: string): string {
@@ -73,7 +89,11 @@ export async function createOpenCodeRuntime(
   dependencies: OpenCodeRuntimeDependencies = {},
 ): Promise<OpenCodeRuntime> {
   const home = expandHome(options.dataDir ?? options.config?.home ?? "~/.agent-mem");
-  const config = resolveConfig({ ...options.config, home });
+  const config = resolveConfig({
+    ...readFileConfig(home),
+    ...options.config,
+    home,
+  });
   const databasePath = options.databasePath ?? join(home, "agent-mem.db");
   const globalSkillsRoot =
     options.globalSkillsDir ??
@@ -90,6 +110,14 @@ export async function createOpenCodeRuntime(
   });
   const clock = { now: () => new Date() };
   const ids = { next: () => randomUUID() };
+  const archiveDir = join(home, "archive", "skills");
+  const managedRoots = [skillsRoot, archiveDir, join(home, "skills")];
+  if (dependencies.projectRoot !== undefined) {
+    managedRoots.push(
+      join(dependencies.projectRoot, ".opencode", "skills", "agent-mem"),
+      join(dependencies.projectRoot, ".agent-mem", "skills", "agent-mem"),
+    );
+  }
 
   return {
     database,
@@ -112,7 +140,7 @@ export async function createOpenCodeRuntime(
       store: stores.skills,
       overlays: stores.skillOverlays,
       proposals: stores.proposals,
-      projection: new FileSkillProjection({ archiveDir: join(home, "archive", "skills") }),
+      projection: new FileSkillProjection({ archiveDir, roots: managedRoots }),
       privacy,
       clock,
       ids,
@@ -122,6 +150,7 @@ export async function createOpenCodeRuntime(
       proposals: stores.proposals,
       clock,
       config,
+      privacy,
       ...(dependencies.reviewExecutor === undefined
         ? {}
         : { executor: dependencies.reviewExecutor }),

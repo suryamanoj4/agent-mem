@@ -1,5 +1,6 @@
 import type { AgentMemConfig } from "../config.js";
 import type { LearningProposal } from "../domain/proposal.js";
+import type { PrivacyPolicy } from "../ports/privacy.js";
 import type { ReviewExecutor } from "../ports/review.js";
 import type { ProposalStore } from "../ports/stores.js";
 import type { Clock } from "../ports/system.js";
@@ -36,6 +37,7 @@ export interface LearningServiceDeps {
   readonly proposals: ProposalStore;
   readonly clock: Clock;
   readonly config: AgentMemConfig;
+  readonly privacy?: PrivacyPolicy;
   readonly executor?: ReviewExecutor;
 }
 
@@ -50,8 +52,30 @@ export class LearningService {
   constructor(private readonly deps: LearningServiceDeps) {}
 
   async review(input: LearningReviewInput): Promise<LearningReviewResult> {
-    const signals = detectLearningSignals(input.transcript);
+    const transcriptInspection = this.deps.privacy?.inspect(input.transcript);
+    const memoryInspection =
+      this.deps.privacy === undefined || input.memoryContext === undefined
+        ? undefined
+        : this.deps.privacy.inspect(input.memoryContext);
+    const skillInspection =
+      this.deps.privacy === undefined || input.skillContext === undefined
+        ? undefined
+        : this.deps.privacy.inspect(input.skillContext);
     const mode = this.deps.config.review.mode;
+
+    // Everything sent to a review provider is untrusted model input. Never send
+    // it when the privacy policy blocks any part, and only send redacted forms.
+    if (
+      transcriptInspection?.action === "block" ||
+      memoryInspection?.action === "block" ||
+      skillInspection?.action === "block"
+    ) {
+      return { mode, signals: [], proposals: [], inputTokens: 0, outputTokens: 0 };
+    }
+    const transcript = transcriptInspection?.text ?? input.transcript;
+    const memoryContext = memoryInspection?.text ?? input.memoryContext;
+    const skillContext = skillInspection?.text ?? input.skillContext;
+    const signals = detectLearningSignals(transcript);
     const shouldAskModel =
       this.deps.executor !== undefined && (input.force === true || mode === "auto");
 
@@ -64,13 +88,13 @@ export class LearningService {
       agent: input.agent,
       signals: signals.map((signal) => signal.text),
       maxInputTokens: this.deps.config.review.maxInputTokens,
-      transcript: truncate(input.transcript, this.deps.config.review.maxInputTokens * 4),
+      transcript: truncate(transcript, this.deps.config.review.maxInputTokens * 4),
       ...(input.projectKey === undefined ? {} : { projectKey: input.projectKey }),
       ...(input.workstreamSessionId === undefined
         ? {}
         : { workstreamSessionId: input.workstreamSessionId }),
-      ...(input.memoryContext === undefined ? {} : { memoryContext: input.memoryContext }),
-      ...(input.skillContext === undefined ? {} : { skillContext: input.skillContext }),
+      ...(memoryContext === undefined ? {} : { memoryContext }),
+      ...(skillContext === undefined ? {} : { skillContext }),
     });
 
     if (result === undefined) {
@@ -79,8 +103,27 @@ export class LearningService {
 
     const created: LearningProposal[] = [];
     for (const proposal of result.proposals) {
+      const content = this.inspect(proposal.proposedContent);
+      if (content === undefined) {
+        continue;
+      }
+      const evidence = proposal.evidence
+        .map((item) => this.inspect(item))
+        .filter((item): item is string => item !== undefined);
+      const metadata =
+        proposal.metadata === undefined
+          ? undefined
+          : Object.fromEntries(
+              Object.entries(proposal.metadata).map(([key, value]) => [
+                key,
+                typeof value === "string" ? (this.inspect(value) ?? "[redacted]") : value,
+              ]),
+            );
       const normalized: LearningProposal = {
         ...proposal,
+        proposedContent: content,
+        evidence,
+        ...(metadata === undefined ? {} : { metadata }),
         status: "pending",
         source: "review",
         createdAt: proposal.createdAt || this.deps.clock.now().toISOString(),
@@ -95,6 +138,18 @@ export class LearningService {
       inputTokens: result.inputTokens,
       outputTokens: result.outputTokens,
     };
+  }
+
+  private inspect(text: string): string | undefined {
+    const trimmed = text.trim();
+    if (trimmed.length === 0) {
+      return undefined;
+    }
+    if (this.deps.privacy === undefined) {
+      return trimmed;
+    }
+    const result = this.deps.privacy.inspect(trimmed);
+    return result.action === "block" ? undefined : result.text.trim();
   }
 }
 

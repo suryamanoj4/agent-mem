@@ -120,62 +120,79 @@ export class SqliteMemoryStore implements MemoryStore {
   async findActiveByHash(
     scope: MemoryScope,
     projectKey: string | undefined,
+    sessionId: string | undefined,
     contentHash: string,
   ): Promise<MemoryEntry | undefined> {
     const row = this.database
       .prepare(
         `SELECT * FROM memory_entries
          WHERE scope = ? AND ifnull(project_key, '') = ifnull(?, '')
+           AND (scope != 'workstream' OR ifnull(session_id, '') = ifnull(?, ''))
            AND content_hash = ? AND status = 'active'
          LIMIT 1`,
       )
-      .get<SqliteRow>(scope, projectKey ?? null, contentHash);
+      .get<SqliteRow>(scope, projectKey ?? null, sessionId ?? null, contentHash);
     return mapMemory(row);
   }
 
-  async list(scope: MemoryScope, projectKey?: string): Promise<readonly MemoryEntry[]> {
-    const rows =
-      projectKey === undefined
-        ? this.database
-            .prepare(
-              `SELECT * FROM memory_entries
-               WHERE scope = ? AND status = 'active'
-               ORDER BY updated_at DESC`,
-            )
-            .all<SqliteRow>(scope)
-        : this.database
-            .prepare(
-              `SELECT * FROM memory_entries
-               WHERE scope = ? AND project_key = ? AND status = 'active'
-               ORDER BY updated_at DESC`,
-            )
-            .all<SqliteRow>(scope, projectKey);
+  async list(
+    scope: MemoryScope,
+    projectKey?: string,
+    sessionId?: string,
+  ): Promise<readonly MemoryEntry[]> {
+    const clauses = ["scope = ?", "status = 'active'"];
+    const params: (string | null)[] = [scope];
+    if (projectKey !== undefined) {
+      clauses.push("project_key = ?");
+      params.push(projectKey);
+    }
+    if (sessionId !== undefined) {
+      clauses.push("(scope != 'workstream' OR session_id = ?)");
+      params.push(sessionId);
+    } else if (scope === "workstream") {
+      return [];
+    }
+    const rows = this.database
+      .prepare(
+        `SELECT * FROM memory_entries
+         WHERE ${clauses.join(" AND ")}
+         ORDER BY updated_at DESC`,
+      )
+      .all<SqliteRow>(...params);
 
     return rows.map(mapMemory).filter((entry): entry is MemoryEntry => entry !== undefined);
   }
 
-  async listAllActive(projectKey?: string): Promise<readonly MemoryEntry[]> {
-    const rows =
-      projectKey === undefined
-        ? this.database
-            .prepare(
-              "SELECT * FROM memory_entries WHERE status = 'active' ORDER BY updated_at DESC",
-            )
-            .all<SqliteRow>()
-        : this.database
-            .prepare(
-              `SELECT * FROM memory_entries
-               WHERE status = 'active' AND (project_key IS NULL OR project_key = ?)
-               ORDER BY updated_at DESC`,
-            )
-            .all<SqliteRow>(projectKey);
+  async listAllActive(projectKey?: string, sessionId?: string): Promise<readonly MemoryEntry[]> {
+    const clauses = ["status = 'active'"];
+    const params: (string | null)[] = [];
+    if (projectKey !== undefined) {
+      clauses.push("(project_key IS NULL OR project_key = ?)");
+      params.push(projectKey);
+    }
+    if (sessionId !== undefined) {
+      clauses.push("(scope != 'workstream' OR session_id = ?)");
+      params.push(sessionId);
+    }
+    const rows = this.database
+      .prepare(
+        `SELECT * FROM memory_entries
+         WHERE ${clauses.join(" AND ")}
+         ORDER BY updated_at DESC`,
+      )
+      .all<SqliteRow>(...params);
 
     return rows.map(mapMemory).filter((entry): entry is MemoryEntry => entry !== undefined);
   }
 
   async search(
     query: string,
-    options: { scope?: MemoryScope; projectKey?: string; limit?: number } = {},
+    options: {
+      scope?: MemoryScope;
+      projectKey?: string;
+      sessionId?: string;
+      limit?: number;
+    } = {},
   ): Promise<readonly MemoryEntry[]> {
     const ftsQuery = toFtsQuery(query);
     if (ftsQuery.length === 0) {
@@ -193,6 +210,12 @@ export class SqliteMemoryStore implements MemoryStore {
         "(m.project_key = ? OR (m.project_key IS NULL AND m.scope IN ('user', 'agent')))",
       );
       params.push(options.projectKey);
+    }
+    if (options.sessionId !== undefined) {
+      clauses.push("(m.scope != 'workstream' OR m.session_id = ?)");
+      params.push(options.sessionId);
+    } else {
+      clauses.push("m.scope != 'workstream'");
     }
     params.push(Math.max(1, Math.min(options.limit ?? 20, 100)));
 

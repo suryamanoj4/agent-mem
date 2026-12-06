@@ -148,7 +148,7 @@ export class SqliteSkillStore implements SkillStore {
     scope?: SkillScope,
     projectKey?: string,
   ): Promise<readonly Skill[]> {
-    const clauses = ["status = 'archived'", "managed = 1", "updated_at < ?"];
+    const clauses = ["status = 'archived'", "managed = 1", "locked = 0", "updated_at < ?"];
     const params: (string | number)[] = [olderThan];
     if (scope !== undefined) {
       clauses.push("scope = ?");

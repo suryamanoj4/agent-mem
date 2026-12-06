@@ -71,7 +71,12 @@ export class ContextAssembler {
     const mode = input.mode ?? this.deps.config.context.mode;
     if (input.refresh !== true && mode === "frozen") {
       const existing = await this.deps.snapshots.get(input.hostSessionId, input.agent);
-      if (existing !== undefined && existing.mode === "frozen") {
+      if (
+        existing !== undefined &&
+        existing.mode === "frozen" &&
+        existing.projectKey === input.projectKey &&
+        existing.workstreamSessionId === input.workstreamSessionId
+      ) {
         return existing;
       }
     }
@@ -82,12 +87,10 @@ export class ContextAssembler {
       input.projectKey === undefined
         ? []
         : await this.deps.memory.list("project", input.projectKey);
-    const allMemory = await this.deps.memory.listAllActive(input.projectKey);
-    const workstream = allMemory.filter(
-      (entry) =>
-        entry.scope === "workstream" &&
-        (input.workstreamSessionId === undefined || entry.sessionId === input.workstreamSessionId),
-    );
+    const workstream =
+      input.workstreamSessionId === undefined
+        ? []
+        : await this.deps.memory.list("workstream", undefined, input.workstreamSessionId);
     const skills = await this.deps.skills.list(undefined, input.projectKey);
     const externalSkills = input.externalSkills ?? [];
     const decisions =
@@ -164,6 +167,7 @@ export class ContextAssembler {
     const snapshot: ContextSnapshot = {
       hostSessionId: input.hostSessionId,
       agent: input.agent,
+      ...(input.projectKey === undefined ? {} : { projectKey: input.projectKey }),
       ...(input.workstreamSessionId === undefined
         ? {}
         : { workstreamSessionId: input.workstreamSessionId }),
@@ -242,7 +246,7 @@ export class ContextAssembler {
   private renderDecisions(decisions: readonly Decision[], budget: number): string {
     const lines = decisions.map((decision) => {
       const summary = this.inspect(decision.content.summary) ?? "[redacted]";
-      return `- [${decision.timestamp}] ${sanitizeXmlText(decision.actorId)}: ${sanitizeXmlText(summary)}`;
+      return `- [${sanitizeXmlText(decision.timestamp)}] ${sanitizeXmlText(decision.actorId)}: ${sanitizeXmlText(summary)}`;
     });
     return truncate(lines.join("\n"), budget);
   }
@@ -264,23 +268,30 @@ export class ContextAssembler {
     budget: number,
   ): string {
     const seen = new Set(skills.map((skill) => skill.name.trim().toLowerCase()));
-    const lines = skills.map(
-      (skill) => `- ${sanitizeXmlText(skill.name)}: ${sanitizeXmlText(skill.description)}`,
-    );
+    const lines = skills.map((skill) => {
+      const name = this.inspect(skill.name) ?? "[redacted]";
+      const description = this.inspect(skill.description) ?? "[redacted]";
+      return `- ${sanitizeXmlText(name)}: ${sanitizeXmlText(description)}`;
+    });
 
     for (const skill of externalSkills) {
-      const name = skill.name.trim();
-      if (name.length === 0) {
+      const rawName = skill.name.trim();
+      if (rawName.length === 0) {
         continue;
       }
-      const key = name.toLowerCase();
+      const name = this.inspect(rawName) ?? "[redacted]";
+      const key = rawName.toLowerCase();
       if (seen.has(key)) {
         continue;
       }
       seen.add(key);
-      const description = skill.description?.trim();
+      const rawDescription = skill.description?.trim();
+      const description =
+        rawDescription === undefined || rawDescription.length === 0
+          ? undefined
+          : (this.inspect(rawDescription) ?? "[redacted]");
       lines.push(
-        description === undefined || description.length === 0
+        description === undefined
           ? `- ${sanitizeXmlText(name)}`
           : `- ${sanitizeXmlText(name)}: ${sanitizeXmlText(description)}`,
       );

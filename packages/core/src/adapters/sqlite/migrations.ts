@@ -1,6 +1,6 @@
 import type { SqliteDatabase } from "./driver.js";
 
-export const CURRENT_SCHEMA_VERSION = 4;
+export const CURRENT_SCHEMA_VERSION = 5;
 
 const SCHEMA_V1 = `
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -258,18 +258,31 @@ export function readSchemaVersion(database: SqliteDatabase): number {
 }
 
 export function migrate(database: SqliteDatabase, now = new Date().toISOString()): MigrationResult {
-  const from = readSchemaVersion(database);
-  if (from > CURRENT_SCHEMA_VERSION) {
+  const initial = readSchemaVersion(database);
+  if (initial > CURRENT_SCHEMA_VERSION) {
     throw new Error(
-      `Database schema ${from} is newer than this build (${CURRENT_SCHEMA_VERSION}).`,
+      `Database schema ${initial} is newer than this build (${CURRENT_SCHEMA_VERSION}).`,
     );
   }
-  if (from === CURRENT_SCHEMA_VERSION) {
-    return { from, to: from };
+  if (initial === CURRENT_SCHEMA_VERSION) {
+    return { from: initial, to: initial };
   }
 
+  let from = initial;
   database.exec("BEGIN IMMEDIATE");
   try {
+    // Another process may have migrated the database while we waited for the lock.
+    from = readSchemaVersion(database);
+    if (from > CURRENT_SCHEMA_VERSION) {
+      throw new Error(
+        `Database schema ${from} is newer than this build (${CURRENT_SCHEMA_VERSION}).`,
+      );
+    }
+    if (from === CURRENT_SCHEMA_VERSION) {
+      database.exec("COMMIT");
+      return { from, to: from };
+    }
+
     if (from < 1) {
       database.exec(SCHEMA_V1);
       database
@@ -321,6 +334,28 @@ export function migrate(database: SqliteDatabase, now = new Date().toISOString()
         .run(4, now);
       database.exec("PRAGMA user_version = 4");
     }
+    if (from < 5) {
+      database.exec(`
+        DROP INDEX IF EXISTS memory_active_dedupe;
+        CREATE UNIQUE INDEX IF NOT EXISTS memory_active_dedupe_session
+          ON memory_entries (
+            scope,
+            ifnull(project_key, ''),
+            ifnull(session_id, ''),
+            content_hash
+          )
+          WHERE status = 'active';
+        ALTER TABLE context_snapshots ADD COLUMN project_key TEXT;
+        DROP INDEX IF EXISTS decisions_idempotency;
+        CREATE UNIQUE INDEX IF NOT EXISTS decisions_idempotency_session
+          ON decisions (session_id, idempotency_key)
+          WHERE idempotency_key IS NOT NULL;
+      `);
+      database
+        .prepare("INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (?, ?)")
+        .run(5, now);
+      database.exec("PRAGMA user_version = 5");
+    }
     database.exec("COMMIT");
   } catch (error) {
     database.exec("ROLLBACK");
@@ -331,8 +366,8 @@ export function migrate(database: SqliteDatabase, now = new Date().toISOString()
 }
 
 export function configureDatabase(database: SqliteDatabase): void {
-  database.exec("PRAGMA journal_mode = WAL");
   database.exec("PRAGMA busy_timeout = 5000");
+  database.exec("PRAGMA journal_mode = WAL");
   database.exec("PRAGMA foreign_keys = ON");
   database.exec("PRAGMA synchronous = NORMAL");
 }

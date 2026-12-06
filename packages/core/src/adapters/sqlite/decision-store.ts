@@ -65,7 +65,7 @@ export class SqliteDecisionStore implements DecisionStore {
 
   async append(input: NewDecision): Promise<Decision> {
     if (input.idempotencyKey !== undefined) {
-      const existing = this.findByKey(input.idempotencyKey);
+      const existing = this.findByKey(input.idempotencyKey, input.sessionId);
       if (existing !== undefined) {
         return existing;
       }
@@ -111,8 +111,8 @@ export class SqliteDecisionStore implements DecisionStore {
     return mapDecision(row);
   }
 
-  async findByIdempotencyKey(key: string): Promise<Decision | undefined> {
-    return this.findByKey(key);
+  async findByIdempotencyKey(key: string, sessionId: string): Promise<Decision | undefined> {
+    return this.findByKey(key, sessionId);
   }
 
   async search(input: DecisionSearchInput): Promise<readonly Decision[]> {
@@ -167,10 +167,10 @@ export class SqliteDecisionStore implements DecisionStore {
     });
   }
 
-  private findByKey(key: string): Decision | undefined {
+  private findByKey(key: string, sessionId: string): Decision | undefined {
     const row = this.database
-      .prepare("SELECT * FROM decisions WHERE idempotency_key = ?")
-      .get<SqliteRow>(key);
+      .prepare("SELECT * FROM decisions WHERE idempotency_key = ? AND session_id = ?")
+      .get<SqliteRow>(key, sessionId);
     return mapDecision(row);
   }
 }

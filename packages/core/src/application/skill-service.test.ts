@@ -419,6 +419,42 @@ describe("skill service", () => {
     expect(await skills.getContent(created.skill.id)).toBe(base);
   });
 
+  it("serializes concurrent overlay appends without losing updates", async () => {
+    const skills = makeSkills("auto");
+    const created = await skills.proposeCreate({
+      scope: "global",
+      path: "/tmp/agent-mem/skills/concurrent/SKILL.md",
+      name: "concurrent",
+      description: "Handle concurrent overlay edits.",
+      content: "---\nname: concurrent\n---\n\nBase procedure.",
+      source: "agent",
+    });
+    if (created.status !== "applied") {
+      throw new Error("expected an applied skill");
+    }
+
+    await Promise.all([
+      skills.recordOverlay({
+        skillId: created.skill.id,
+        content: "- First concurrent line.",
+        source: "agent",
+        evidence: ["agent-a"],
+      }),
+      skills.recordOverlay({
+        skillId: created.skill.id,
+        content: "- Second concurrent line.",
+        source: "agent",
+        evidence: ["agent-b"],
+      }),
+    ]);
+
+    const active = await skills.getActiveOverlay(created.skill.id);
+    expect(active?.version).toBe(2);
+    expect(active?.content).toContain("- First concurrent line.");
+    expect(active?.content).toContain("- Second concurrent line.");
+    expect(active?.evidence).toEqual(expect.arrayContaining(["agent-a", "agent-b"]));
+  });
+
   it("gates oversized overlays and recovers a rejected merge", async () => {
     const creator = makeSkills("auto");
     const created = await creator.proposeCreate({
@@ -470,6 +506,21 @@ describe("skill service", () => {
     if (pending.status !== "pending_approval") {
       throw new Error("expected a pending merge proposal");
     }
+    await expect(
+      skills.recordOverlay({
+        skillId: created.skill.id,
+        content: "- This edit must not stale the pending merge.",
+        source: "agent",
+      }),
+    ).rejects.toThrow(/awaiting consolidation approval/);
+    await expect(
+      skills.editOverlay({
+        skillId: created.skill.id,
+        operation: "remove",
+        oldText: "- This overlay",
+        source: "agent",
+      }),
+    ).rejects.toThrow(/awaiting consolidation approval/);
     await skills.rejectMerge(pending.proposal.id);
     expect((await skills.getActiveOverlay(created.skill.id))?.status).toBe("active");
     expect((await stores.proposals.getById(pending.proposal.id))?.status).toBe("rejected");

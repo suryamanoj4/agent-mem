@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import type { DecisionContent, DecisionService, DecisionType } from "@agent-mem/core";
 import { NodeSqliteDriver, type SqliteDatabase } from "@agent-mem/core/sqlite";
@@ -119,6 +120,7 @@ export async function importLegacyDecisions(
   const database = await new NodeSqliteDriver().open(options.from);
   try {
     const rows = await readLegacyRows(database);
+    const sourceKey = createHash("sha256").update(options.from).digest("hex").slice(0, 16);
     const errors: LegacyImportError[] = [];
     let imported = 0;
     let skippedExisting = 0;
@@ -131,8 +133,9 @@ export async function importLegacyDecisions(
         skippedArchived += 1;
         continue;
       }
-      const idempotencyKey = `legacy:${id}`;
-      const existing = await decisions.findByIdempotencyKey(idempotencyKey);
+      const sessionId = row.session_id?.trim() || "legacy";
+      const idempotencyKey = `legacy:${sourceKey}:${id}`;
+      const existing = await decisions.findByIdempotencyKey(idempotencyKey, sessionId);
       if (existing !== undefined) {
         skippedExisting += 1;
         continue;
@@ -150,7 +153,6 @@ export async function importLegacyDecisions(
         continue;
       }
 
-      const sessionId = row.session_id?.trim() || "legacy";
       try {
         await decisions.record({
           sessionId,

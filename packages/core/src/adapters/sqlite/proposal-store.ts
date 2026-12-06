@@ -114,10 +114,12 @@ export class SqliteProposalStore implements ProposalStore {
     status: ProposalStatus,
     resolvedAt: string,
   ): Promise<LearningProposal | undefined> {
-    this.database
-      .prepare("UPDATE learning_proposals SET status = ?, resolved_at = ? WHERE id = ?")
+    const result = this.database
+      .prepare(
+        "UPDATE learning_proposals SET status = ?, resolved_at = ? WHERE id = ? AND status = 'pending'",
+      )
       .run(status, resolvedAt, id);
-    return this.getById(id);
+    return result.changes === 0 ? undefined : this.getById(id);
   }
 
   async markApplied(
@@ -125,13 +127,24 @@ export class SqliteProposalStore implements ProposalStore {
     resolvedAt: string,
     appliedRevisionId?: string,
   ): Promise<LearningProposal | undefined> {
-    this.database
+    const result = this.database
       .prepare(
         `UPDATE learning_proposals
          SET status = 'applied', resolved_at = ?, applied_revision_id = ?
-         WHERE id = ?`,
+         WHERE id = ? AND status = 'approved'`,
       )
       .run(resolvedAt, appliedRevisionId ?? null, id);
-    return this.getById(id);
+    return result.changes === 0 ? undefined : this.getById(id);
+  }
+
+  async reopen(id: string): Promise<LearningProposal | undefined> {
+    const result = this.database
+      .prepare(
+        `UPDATE learning_proposals
+         SET status = 'pending', resolved_at = NULL, applied_revision_id = NULL
+         WHERE id = ? AND status = 'approved'`,
+      )
+      .run(id);
+    return result.changes === 0 ? undefined : this.getById(id);
   }
 }

@@ -55,6 +55,7 @@ export class MemoryService {
     const existing = await this.deps.store.findActiveByHash(
       input.scope,
       input.projectKey,
+      input.sessionId,
       sha256(content),
     );
     if (existing !== undefined) {
@@ -71,57 +72,67 @@ export class MemoryService {
   }
 
   async applyProposal(proposal: LearningProposal): Promise<MemoryEntry | undefined> {
-    if (proposal.status !== "approved") {
-      throw new ConflictError(
-        `Proposal ${proposal.id} must be approved before it can be applied.`,
-        { proposalId: proposal.id, status: proposal.status },
-      );
+    const stored = await this.deps.proposals.getById(proposal.id);
+    if (stored === undefined) {
+      throw new NotFoundError("proposal", proposal.id);
+    }
+    if (stored.status !== "approved") {
+      throw new ConflictError(`Proposal ${stored.id} must be approved before it can be applied.`, {
+        proposalId: stored.id,
+        status: stored.status,
+      });
     }
 
     const now = this.deps.clock.now().toISOString();
-    switch (proposal.kind) {
+    switch (stored.kind) {
       case "memory_add": {
-        const scope = proposal.scope as MemoryScope;
-        const content = this.inspect(proposal.proposedContent);
-        this.validatePlacement(scope, proposal.projectKey, proposal.sessionId);
+        const scope = stored.scope as MemoryScope;
+        const content = this.inspect(stored.proposedContent);
+        this.validatePlacement(scope, stored.projectKey, stored.sessionId);
         const entry = await this.persistNew(
           {
             scope,
-            kind: proposal.memoryKind ?? "fact",
+            kind: stored.memoryKind ?? "fact",
             content,
-            source: proposal.source,
-            ...(proposal.projectKey === undefined ? {} : { projectKey: proposal.projectKey }),
-            ...(proposal.sessionId === undefined ? {} : { sessionId: proposal.sessionId }),
-            confidence: proposal.confidence,
-            trust: "approved",
-            evidence: proposal.evidence,
+            source: stored.source,
+            ...(stored.projectKey === undefined ? {} : { projectKey: stored.projectKey }),
+            ...(stored.sessionId === undefined ? {} : { sessionId: stored.sessionId }),
+            confidence: stored.confidence,
+            evidence: stored.evidence,
           },
           content,
           "approved",
         );
         const revision = await this.saveRevision(entry, "proposal:create");
-        await this.deps.proposals.markApplied(proposal.id, now, revision);
+        await this.markApplied(stored.id, now, revision);
         return entry;
       }
       case "memory_patch": {
-        if (proposal.targetId === undefined) {
+        if (stored.targetId === undefined) {
           throw new ValidationError("A memory patch proposal requires a targetId.");
         }
-        const target = await this.deps.store.getById(proposal.targetId);
+        const target = await this.deps.store.getById(stored.targetId);
         if (target === undefined) {
-          throw new NotFoundError("memory entry", proposal.targetId);
+          throw new NotFoundError("memory entry", stored.targetId);
         }
-        if (proposal.baseVersion !== undefined && target.version !== proposal.baseVersion) {
+        this.assertTargetPlacement(stored, target);
+        if (stored.baseVersion !== undefined && target.version !== stored.baseVersion) {
           throw new ConflictError("The memory entry changed since this proposal was created.", {
-            expectedVersion: proposal.baseVersion,
+            expectedVersion: stored.baseVersion,
             actualVersion: target.version,
           });
         }
-        if (proposal.baseHash !== undefined && target.contentHash !== proposal.baseHash) {
+        if (stored.baseHash !== undefined && target.contentHash !== stored.baseHash) {
           throw new ConflictError("The memory entry hash changed since this proposal was created.");
         }
-        const content = this.inspect(proposal.proposedContent);
-        await this.assertBudget(target.scope, target.projectKey, content.length, target.charCount);
+        const content = this.inspect(stored.proposedContent);
+        await this.assertBudget(
+          target.scope,
+          target.projectKey,
+          content.length,
+          target.charCount,
+          target.sessionId,
+        );
         const updated: MemoryEntry = {
           ...target,
           content,
@@ -129,28 +140,29 @@ export class MemoryService {
           charCount: content.length,
           version: target.version + 1,
           trust: "approved",
-          source: proposal.source,
+          source: stored.source,
           updatedAt: now,
         };
         await this.deps.store.save(updated);
         const revision = await this.saveRevision(updated, "proposal:patch");
-        await this.deps.proposals.markApplied(proposal.id, now, revision);
+        await this.markApplied(stored.id, now, revision);
         return updated;
       }
       case "memory_remove": {
-        if (proposal.targetId === undefined) {
+        if (stored.targetId === undefined) {
           throw new ValidationError("A memory removal proposal requires a targetId.");
         }
-        const target = await this.deps.store.getById(proposal.targetId);
+        const target = await this.deps.store.getById(stored.targetId);
         if (target === undefined) {
-          throw new NotFoundError("memory entry", proposal.targetId);
+          throw new NotFoundError("memory entry", stored.targetId);
         }
+        this.assertTargetPlacement(stored, target);
         await this.deps.store.archive(target.id, now);
-        await this.deps.proposals.markApplied(proposal.id, now);
+        await this.markApplied(stored.id, now);
         return undefined;
       }
       default:
-        throw new ValidationError(`Proposal kind ${proposal.kind} is not a memory change.`);
+        throw new ValidationError(`Proposal kind ${stored.kind} is not a memory change.`);
     }
   }
 
@@ -158,17 +170,21 @@ export class MemoryService {
     return this.deps.store.getById(id);
   }
 
-  async list(scope: MemoryScope, projectKey?: string): Promise<readonly MemoryEntry[]> {
-    return this.deps.store.list(scope, projectKey);
+  async list(
+    scope: MemoryScope,
+    projectKey?: string,
+    sessionId?: string,
+  ): Promise<readonly MemoryEntry[]> {
+    return this.deps.store.list(scope, projectKey, sessionId);
   }
 
-  async listAllActive(projectKey?: string): Promise<readonly MemoryEntry[]> {
-    return this.deps.store.listAllActive(projectKey);
+  async listAllActive(projectKey?: string, sessionId?: string): Promise<readonly MemoryEntry[]> {
+    return this.deps.store.listAllActive(projectKey, sessionId);
   }
 
   async search(
     query: string,
-    options: { scope?: MemoryScope; projectKey?: string; limit?: number } = {},
+    options: { scope?: MemoryScope; projectKey?: string; sessionId?: string; limit?: number } = {},
   ): Promise<readonly MemoryEntry[]> {
     return this.deps.store.search(query, options);
   }
@@ -208,9 +224,26 @@ export class MemoryService {
     let replacing = 0;
     if (input.supersedesId !== undefined) {
       const previous = await this.deps.store.getById(input.supersedesId);
-      replacing = previous?.charCount ?? 0;
+      if (previous !== undefined) {
+        if (
+          previous.scope !== input.scope ||
+          previous.projectKey !== input.projectKey ||
+          previous.sessionId !== input.sessionId
+        ) {
+          throw new ConflictError(
+            "A memory entry can only be superseded by an entry in the same scope and workstream.",
+          );
+        }
+        replacing = previous.charCount;
+      }
     }
-    await this.assertBudget(input.scope, input.projectKey, content.length, replacing);
+    await this.assertBudget(
+      input.scope,
+      input.projectKey,
+      content.length,
+      replacing,
+      input.sessionId,
+    );
     const now = this.deps.clock.now().toISOString();
     const entry: MemoryEntry = {
       id: this.deps.ids.next(),
@@ -275,8 +308,39 @@ export class MemoryService {
     if (scope === "project" && projectKey === undefined) {
       throw new ValidationError("Project memory requires a projectKey.");
     }
+    if (scope !== "project" && scope !== "workstream" && projectKey !== undefined) {
+      throw new ValidationError("Only project or workstream memory may carry a projectKey.");
+    }
     if (scope === "workstream" && sessionId === undefined) {
       throw new ValidationError("Workstream memory requires a sessionId.");
+    }
+    if (scope !== "workstream" && sessionId !== undefined) {
+      throw new ValidationError("Only workstream memory may carry a sessionId.");
+    }
+  }
+
+  private assertTargetPlacement(proposal: LearningProposal, target: MemoryEntry): void {
+    if (
+      target.scope !== proposal.scope ||
+      target.projectKey !== proposal.projectKey ||
+      target.sessionId !== proposal.sessionId
+    ) {
+      throw new ConflictError("The proposal target does not match the proposal placement.");
+    }
+  }
+
+  private async markApplied(
+    proposalId: string,
+    resolvedAt: string,
+    appliedRevisionId?: string,
+  ): Promise<void> {
+    const applied = await this.deps.proposals.markApplied(
+      proposalId,
+      resolvedAt,
+      appliedRevisionId,
+    );
+    if (applied === undefined) {
+      throw new ConflictError("The proposal is no longer approved and cannot be applied.");
     }
   }
 
@@ -299,9 +363,6 @@ export class MemoryService {
   }
 
   private trustFor(input: RememberInput): TrustLevel {
-    if (input.trust !== undefined) {
-      return input.trust;
-    }
     if (input.source === "user") {
       return "user";
     }
@@ -316,9 +377,10 @@ export class MemoryService {
     projectKey: string | undefined,
     incoming: number,
     replacing = 0,
+    sessionId?: string,
   ): Promise<void> {
     const limit = memoryBudgetFor(scope, this.deps.config.memory);
-    const entries = await this.deps.store.list(scope, projectKey);
+    const entries = await this.deps.store.list(scope, projectKey, sessionId);
     const used = entries.reduce((total, entry) => total + entry.charCount, 0) - replacing;
     if (used + incoming > limit) {
       throw new BudgetExceededError(scope, used, limit, incoming);

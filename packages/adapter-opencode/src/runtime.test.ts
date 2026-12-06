@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -37,5 +37,19 @@ describe("opencode runtime", () => {
     expect(snapshot.renderedText).toContain("Prefer short answers.");
     expect(runtime.config.home).toBe(directory);
     expect(runtime.skillsRoot).toBe(join(globalSkillsDir, "agent-mem"));
+  });
+
+  it("reads config.json and lets explicit plugin options override it", async () => {
+    directory = mkdtempSync(join(tmpdir(), "agent-mem-opencode-"));
+    writeFileSync(
+      join(directory, "config.json"),
+      JSON.stringify({ skills: { overlay: "off" }, review: { mode: "auto" } }),
+    );
+    runtime = await createOpenCodeRuntime({
+      dataDir: directory,
+      config: { review: { mode: "suggest" } },
+    });
+    expect(runtime.config.skills.overlay).toBe("off");
+    expect(runtime.config.review.mode).toBe("suggest");
   });
 });

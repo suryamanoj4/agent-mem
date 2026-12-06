@@ -102,6 +102,10 @@ function parseArgs(argv: readonly string[]): ParsedArgs {
     if (arg === undefined) {
       continue;
     }
+    if (arg === "--") {
+      positional.push(...argv.slice(index + 1));
+      break;
+    }
     if (!arg.startsWith("--")) {
       positional.push(arg);
       continue;
@@ -230,7 +234,14 @@ async function openRuntime(flags: ReadonlyMap<string, string>): Promise<CliRunti
       store: stores.skills,
       overlays: stores.skillOverlays,
       proposals: stores.proposals,
-      projection: new FileSkillProjection({ archiveDir: join(home, "archive", "skills") }),
+      projection: new FileSkillProjection({
+        archiveDir: join(home, "archive", "skills"),
+        roots: [
+          join(home, "skills"),
+          join(process.cwd(), ".agent-mem", "skills", "agent-mem"),
+          join(home, "archive", "skills"),
+        ],
+      }),
       privacy,
       clock,
       ids,
@@ -258,11 +269,16 @@ async function applyProposal(runtime: CliRuntime, id: string): Promise<unknown> 
     throw new Error(`Proposal not found: ${id}`);
   }
   const approved = await runtime.proposals.approve(id);
-  if (proposal.kind.startsWith("memory_")) {
-    return runtime.memory.applyProposal(approved);
-  }
-  if (proposal.kind.startsWith("skill_")) {
-    return runtime.skills.applyProposal(approved);
+  try {
+    if (proposal.kind.startsWith("memory_")) {
+      return await runtime.memory.applyProposal(approved);
+    }
+    if (proposal.kind.startsWith("skill_")) {
+      return await runtime.skills.applyProposal(approved);
+    }
+  } catch (error) {
+    await runtime.proposals.reopen(id).catch(() => undefined);
+    throw error;
   }
   throw new Error(`Unsupported proposal kind: ${proposal.kind}`);
 }
@@ -329,6 +345,7 @@ async function run(runtime: CliRuntime, argv: readonly string[]): Promise<number
         const entries = await runtime.memory.list(
           scope,
           scope === "project" ? projectKey : undefined,
+          scope === "workstream" ? workstreamFlag(flags, projectKey) : undefined,
         );
         print(entries);
         return 0;
@@ -559,13 +576,16 @@ async function run(runtime: CliRuntime, argv: readonly string[]): Promise<number
           throw new Error("--older-than-days must be a non-negative number.");
         }
         const scopeValue = flags.get("scope");
-        const scope = scopeValue === "global" || scopeValue === "project" ? scopeValue : undefined;
+        if (scopeValue !== undefined && scopeValue !== "global" && scopeValue !== "project") {
+          throw new Error("--scope must be global or project.");
+        }
+        const scope = scopeValue;
         print(
           await runtime.skills.cleanupStale({
             olderThanDays,
             dryRun: flags.get("apply") !== "true",
             ...(scope === undefined ? {} : { scope }),
-            ...(scope === "project" ? { projectKey } : {}),
+            ...(scope === "global" ? {} : { projectKey }),
             ...(rest.length === 0 ? {} : { ids: rest }),
           }),
         );
@@ -613,11 +633,12 @@ async function runSetup(
 }
 
 export async function main(argv: readonly string[]): Promise<number> {
-  if (argv.includes("--version") || argv.includes("-v")) {
+  const first = argv[0];
+  if (first === "--version" || first === "-v") {
     process.stdout.write(`${CLI_VERSION}\n`);
     return 0;
   }
-  if (argv.length === 0 || argv.includes("--help") || argv.includes("-h")) {
+  if (argv.length === 0 || first === "--help" || first === "-h") {
     process.stdout.write(`${helpText()}\n`);
     return 0;
   }

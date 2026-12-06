@@ -44,6 +44,14 @@ export class DecisionService {
         : input.content.tags
             .map((tag) => this.inspect(tag))
             .filter((tag): tag is string => tag.length > 0);
+    let timestamp: string | undefined;
+    if (input.timestamp !== undefined) {
+      const parsed = new Date(input.timestamp);
+      if (Number.isNaN(parsed.getTime())) {
+        throw new ValidationError("Decision timestamp must be a valid ISO date.");
+      }
+      timestamp = parsed.toISOString();
+    }
 
     return this.deps.store.append({
       sessionId: input.sessionId,
@@ -60,7 +68,7 @@ export class DecisionService {
       ...(input.source === undefined ? {} : { source: input.source }),
       ...(input.idempotencyKey === undefined ? {} : { idempotencyKey: input.idempotencyKey }),
       ...(input.metadata === undefined ? {} : { metadata: input.metadata }),
-      ...(input.timestamp === undefined ? {} : { timestamp: input.timestamp }),
+      ...(timestamp === undefined ? {} : { timestamp }),
     });
   }
 
@@ -68,8 +76,8 @@ export class DecisionService {
     return this.deps.store.search(input);
   }
 
-  async findByIdempotencyKey(key: string): Promise<Decision | undefined> {
-    return this.deps.store.findByIdempotencyKey(key);
+  async findByIdempotencyKey(key: string, sessionId: string): Promise<Decision | undefined> {
+    return this.deps.store.findByIdempotencyKey(key, sessionId);
   }
 
   private inspect(text: string): string {

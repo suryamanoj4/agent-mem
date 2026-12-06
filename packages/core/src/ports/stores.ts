@@ -21,7 +21,7 @@ export interface DecisionSearchInput {
 export interface DecisionStore {
   append(input: NewDecision): Promise<Decision>;
   getById(id: string): Promise<Decision | undefined>;
-  findByIdempotencyKey(key: string): Promise<Decision | undefined>;
+  findByIdempotencyKey(key: string, sessionId: string): Promise<Decision | undefined>;
   search(input: DecisionSearchInput): Promise<readonly Decision[]>;
   listByType(
     sessionId: string,
@@ -41,13 +41,23 @@ export interface MemoryStore {
   findActiveByHash(
     scope: MemoryScope,
     projectKey: string | undefined,
+    sessionId: string | undefined,
     contentHash: string,
   ): Promise<MemoryEntry | undefined>;
-  list(scope: MemoryScope, projectKey?: string): Promise<readonly MemoryEntry[]>;
-  listAllActive(projectKey?: string): Promise<readonly MemoryEntry[]>;
+  list(
+    scope: MemoryScope,
+    projectKey?: string,
+    sessionId?: string,
+  ): Promise<readonly MemoryEntry[]>;
+  listAllActive(projectKey?: string, sessionId?: string): Promise<readonly MemoryEntry[]>;
   search(
     query: string,
-    options?: { scope?: MemoryScope; projectKey?: string; limit?: number },
+    options?: {
+      scope?: MemoryScope;
+      projectKey?: string;
+      sessionId?: string;
+      limit?: number;
+    },
   ): Promise<readonly MemoryEntry[]>;
   archive(id: string, updatedAt: string): Promise<void>;
   saveRevision(revision: MemoryRevision): Promise<void>;
@@ -76,6 +86,10 @@ export interface SkillStore {
 
 export interface SkillOverlayStore {
   save(overlay: SkillOverlay): Promise<SkillOverlay>;
+  /** Insert only when no conflicting active/ready overlay or version exists. */
+  create(overlay: SkillOverlay): Promise<boolean>;
+  /** Update only when the stored version still matches expectedVersion. */
+  update(overlay: SkillOverlay, expectedVersion: number): Promise<boolean>;
   getById(id: string): Promise<SkillOverlay | undefined>;
   getActive(skillId: string): Promise<SkillOverlay | undefined>;
   list(skillId: string, status?: SkillOverlayStatus): Promise<readonly SkillOverlay[]>;
@@ -96,6 +110,8 @@ export interface ProposalStore {
     resolvedAt: string,
     appliedRevisionId?: string,
   ): Promise<LearningProposal | undefined>;
+  /** Return an approved-but-unapplied proposal to the pending queue. */
+  reopen(id: string): Promise<LearningProposal | undefined>;
 }
 
 export interface ContextSnapshotStore {
@@ -110,6 +126,7 @@ export interface LockStore {
   get(scopeKey: string, path: string): Promise<WorkspaceLock | undefined>;
   listByScope(scopeKey: string): Promise<readonly WorkspaceLock[]>;
   listExpired(now: string): Promise<readonly WorkspaceLock[]>;
+  deleteExpired(now: string): Promise<number>;
 }
 
 export interface ActivityRecord {

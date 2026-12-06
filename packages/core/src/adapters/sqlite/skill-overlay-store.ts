@@ -34,17 +34,39 @@ function mapOverlay(row: SqliteRow | undefined): SkillOverlay | undefined {
   };
 }
 
+const INSERT_OVERLAY = `INSERT INTO skill_overlays (
+  id, skill_id, version, content, content_hash, status, source,
+  confidence, evidence, base_version, base_hash, created_at, updated_at,
+  merged_at, merged_revision_id
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+
+function overlayValues(overlay: SkillOverlay): readonly (string | number | null)[] {
+  return [
+    overlay.id,
+    overlay.skillId,
+    overlay.version,
+    overlay.content,
+    overlay.contentHash,
+    overlay.status,
+    overlay.source,
+    overlay.confidence,
+    toJson(overlay.evidence),
+    overlay.baseVersion,
+    overlay.baseHash,
+    overlay.createdAt,
+    overlay.updatedAt,
+    overlay.mergedAt ?? null,
+    overlay.mergedRevisionId ?? null,
+  ];
+}
+
 export class SqliteSkillOverlayStore implements SkillOverlayStore {
   constructor(private readonly database: SqliteDatabase) {}
 
   async save(overlay: SkillOverlay): Promise<SkillOverlay> {
     this.database
       .prepare(
-        `INSERT INTO skill_overlays (
-          id, skill_id, version, content, content_hash, status, source,
-          confidence, evidence, base_version, base_hash, created_at, updated_at,
-          merged_at, merged_revision_id
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `${INSERT_OVERLAY}
         ON CONFLICT(id) DO UPDATE SET
           version = excluded.version,
           content = excluded.content,
@@ -59,9 +81,36 @@ export class SqliteSkillOverlayStore implements SkillOverlayStore {
           merged_at = excluded.merged_at,
           merged_revision_id = excluded.merged_revision_id`,
       )
+      .run(...overlayValues(overlay));
+    return overlay;
+  }
+
+  async create(overlay: SkillOverlay): Promise<boolean> {
+    const result = this.database
+      .prepare(`${INSERT_OVERLAY} ON CONFLICT DO NOTHING`)
+      .run(...overlayValues(overlay));
+    return result.changes > 0;
+  }
+
+  async update(overlay: SkillOverlay, expectedVersion: number): Promise<boolean> {
+    const result = this.database
+      .prepare(
+        `UPDATE skill_overlays SET
+          version = ?,
+          content = ?,
+          content_hash = ?,
+          status = ?,
+          source = ?,
+          confidence = ?,
+          evidence = ?,
+          base_version = ?,
+          base_hash = ?,
+          updated_at = ?,
+          merged_at = ?,
+          merged_revision_id = ?
+        WHERE id = ? AND version = ? AND status IN ('active', 'ready')`,
+      )
       .run(
-        overlay.id,
-        overlay.skillId,
         overlay.version,
         overlay.content,
         overlay.contentHash,
@@ -71,12 +120,13 @@ export class SqliteSkillOverlayStore implements SkillOverlayStore {
         toJson(overlay.evidence),
         overlay.baseVersion,
         overlay.baseHash,
-        overlay.createdAt,
         overlay.updatedAt,
         overlay.mergedAt ?? null,
         overlay.mergedRevisionId ?? null,
+        overlay.id,
+        expectedVersion,
       );
-    return overlay;
+    return result.changes > 0;
   }
 
   async getById(id: string): Promise<SkillOverlay | undefined> {

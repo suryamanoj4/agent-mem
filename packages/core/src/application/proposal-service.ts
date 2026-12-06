@@ -31,6 +31,14 @@ export class ProposalService {
     return this.resolve(id, "rejected");
   }
 
+  async reopen(id: string): Promise<LearningProposal> {
+    const reopened = await this.deps.store.reopen(id);
+    if (reopened === undefined) {
+      throw new ConflictError(`Proposal ${id} is not approved and cannot be reopened.`);
+    }
+    return reopened;
+  }
+
   async markApplied(id: string, appliedRevisionId?: string): Promise<LearningProposal> {
     const proposal = await this.deps.store.getById(id);
     if (proposal === undefined) {

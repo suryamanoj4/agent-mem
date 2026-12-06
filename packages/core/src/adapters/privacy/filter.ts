@@ -19,8 +19,16 @@ const SECRET_PATTERNS: readonly SecretPattern[] = [
     pattern: /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,
   },
   { name: "aws-access-key", pattern: /\bAKIA[0-9A-Z]{16}\b/g },
+  {
+    name: "aws-secret-key",
+    pattern: /\baws[_-]?secret[_-]?access[_-]?key\s*[:=]\s*["']?[A-Za-z0-9/+=]{20,}["']?/gi,
+  },
   { name: "github-token", pattern: /\bgh[pousr]_[A-Za-z0-9_]{20,}\b/g },
+  { name: "github-pat", pattern: /\bgithub_pat_[A-Za-z0-9_]{20,}\b/g },
   { name: "openai-key", pattern: /\bsk-[A-Za-z0-9_-]{20,}\b/g },
+  { name: "stripe-key", pattern: /\bsk_live_[A-Za-z0-9]{16,}\b/g },
+  { name: "google-api-key", pattern: /\bAIza[0-9A-Za-z_-]{30,}\b/g },
+  { name: "bearer-token", pattern: /\bBearer\s+[A-Za-z0-9._~+/=-]{16,}\b/gi },
   { name: "slack-token", pattern: /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/g },
   {
     name: "jwt",
@@ -75,27 +83,32 @@ export class PrivacyFilter implements PrivacyPolicy {
 
   inspect(input: string): PrivacyResult {
     const reasons: string[] = [];
-    const matched = this.patterns.find((pattern) => matchesPattern(input, pattern));
+    let text = input;
+
+    if (this.stripInvisibleCharacters) {
+      const stripped = text.replace(INVISIBLE_CHARACTERS, "");
+      if (stripped !== text) {
+        text = stripped;
+        reasons.push("invisible-characters-removed");
+      }
+    }
+
+    const matched = this.patterns.find((pattern) => matchesPattern(text, pattern));
     if (matched !== undefined) {
-      return { action: "block", text: input, reasons: [`ignored-pattern:${matched}`] };
+      return { action: "block", text, reasons: [`ignored-pattern:${matched}`] };
     }
 
     if (
       this.blockPromptInjection &&
-      PROMPT_INJECTION_PATTERNS.some((pattern) => pattern.test(input))
+      PROMPT_INJECTION_PATTERNS.some((pattern) => pattern.test(text))
     ) {
-      return { action: "block", text: input, reasons: ["prompt-injection"] };
-    }
-
-    let text = input;
-    if (this.stripInvisibleCharacters && INVISIBLE_CHARACTERS.test(text)) {
-      text = text.replace(INVISIBLE_CHARACTERS, "");
-      reasons.push("invisible-characters-removed");
+      return { action: "block", text, reasons: ["prompt-injection"] };
     }
 
     let action: PrivacyResult["action"] = reasons.length > 0 ? "redact" : "allow";
     if (this.redactSecrets) {
       for (const secret of SECRET_PATTERNS) {
+        secret.pattern.lastIndex = 0;
         if (secret.pattern.test(text)) {
           text = text.replace(secret.pattern, `[REDACTED:${secret.name}]`);
           reasons.push(`redacted:${secret.name}`);

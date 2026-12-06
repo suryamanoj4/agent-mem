@@ -10,6 +10,7 @@ function mapSnapshot(row: SqliteRow | undefined): ContextSnapshot | undefined {
   return {
     hostSessionId: asString(row.host_session_id),
     agent: asString(row.agent),
+    ...optional(asOptionalString(row.project_key), "projectKey"),
     ...optional(asOptionalString(row.workstream_session_id), "workstreamSessionId"),
     mode: asString(row.mode, "frozen") as ContextMode,
     renderedText: asString(row.rendered_text),
@@ -35,10 +36,11 @@ export class SqliteContextSnapshotStore implements ContextSnapshotStore {
     this.database
       .prepare(
         `INSERT INTO context_snapshots (
-          host_session_id, agent, workstream_session_id, mode, rendered_text,
+          host_session_id, agent, project_key, workstream_session_id, mode, rendered_text,
           rendered_hash, memory_version, token_count, created_at, refreshed_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(host_session_id, agent) DO UPDATE SET
+          project_key = excluded.project_key,
           workstream_session_id = excluded.workstream_session_id,
           mode = excluded.mode,
           rendered_text = excluded.rendered_text,
@@ -51,6 +53,7 @@ export class SqliteContextSnapshotStore implements ContextSnapshotStore {
       .run(
         snapshot.hostSessionId,
         snapshot.agent,
+        snapshot.projectKey ?? null,
         snapshot.workstreamSessionId ?? null,
         snapshot.mode,
         snapshot.renderedText,

@@ -1,3 +1,6 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { MemoryEntry } from "../../domain/memory.js";
 import type { LearningProposal } from "../../domain/proposal.js";
@@ -30,6 +33,26 @@ describe("sqlite migrations", () => {
     const second = migrate(database);
     expect(second.from).toBe(CURRENT_SCHEMA_VERSION);
     expect(second.to).toBe(CURRENT_SCHEMA_VERSION);
+  });
+});
+
+describe("concurrent migration", () => {
+  it("opens a fresh database safely from multiple connections", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "agent-mem-migrate-"));
+    const path = join(directory, "concurrent.db");
+    const connections = await Promise.all(
+      Array.from({ length: 4 }, () => openSqliteDatabase(path)),
+    );
+    try {
+      for (const connection of connections) {
+        expect(readSchemaVersion(connection)).toBe(CURRENT_SCHEMA_VERSION);
+      }
+    } finally {
+      for (const connection of connections) {
+        connection.close();
+      }
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 });
 
@@ -108,7 +131,7 @@ describe("memory store", () => {
     };
 
     await stores.memory.save(entry);
-    const found = await stores.memory.findActiveByHash("user", undefined, "hash-1");
+    const found = await stores.memory.findActiveByHash("user", undefined, undefined, "hash-1");
     expect(found?.id).toBe("mem-1");
     expect(await stores.memory.list("user")).toHaveLength(1);
   });

@@ -1,3 +1,4 @@
+import { basename, isAbsolute, resolve } from "node:path";
 import type { AgentMemConfig } from "../config.js";
 import type { LearningProposal, ProposalSource, ProposalStatus } from "../domain/proposal.js";
 import type { Skill, SkillOverlay, SkillScope, SkillSource } from "../domain/skill.js";
@@ -148,6 +149,7 @@ export class SkillService {
 
   async proposeCreate(input: SkillCreateInput): Promise<SkillChangeResult> {
     this.validatePlacement(input.scope, input.projectKey);
+    this.validateManagedPath(input.path);
     this.validateMetadata(input.name, input.description);
     const content = this.inspect(input.content);
     const lint = lintSkillContent(content);
@@ -177,7 +179,7 @@ export class SkillService {
   }
 
   async proposePatch(input: SkillPatchInput): Promise<SkillChangeResult> {
-    const target = await this.requireSkill(input.skillId);
+    const target = await this.requireActiveSkill(input.skillId);
     if (target.locked) {
       throw new ConflictError(`Skill ${target.id} is locked.`);
     }
@@ -204,7 +206,7 @@ export class SkillService {
   }
 
   async proposeArchive(input: SkillArchiveInput): Promise<SkillChangeResult> {
-    const target = await this.requireSkill(input.skillId);
+    const target = await this.requireActiveSkill(input.skillId);
     if (target.locked) {
       throw new ConflictError(`Skill ${target.id} is locked.`);
     }
@@ -244,39 +246,72 @@ export class SkillService {
     }
 
     const addition = this.inspectOverlay(input.content);
-    const existing = await this.deps.overlays.getActive(target.id);
-    const combined =
-      existing === undefined ? addition : appendOverlayContent(existing.content, addition);
-    const content = this.inspectOverlay(combined);
-    const contentHash = sha256(content);
-    const now = this.deps.clock.now().toISOString();
-    const evidence = uniqueStrings([...(existing?.evidence ?? []), ...(input.evidence ?? [])]);
-    const changed = existing === undefined || existing.content !== content;
-    const overlay: SkillOverlay = {
-      id: existing?.id ?? this.deps.ids.next(),
-      skillId: target.id,
-      version:
+    let overlay: SkillOverlay | undefined;
+    let previous: SkillOverlay | undefined;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const existing = await this.deps.overlays.getActive(target.id);
+      previous = existing;
+      if (existing?.status === "ready") {
+        throw new ConflictError(
+          `Skill overlay ${existing.id} is awaiting consolidation approval; reject the merge or apply it before editing.`,
+        );
+      }
+      const combined =
+        existing === undefined ? addition : appendOverlayContent(existing.content, addition);
+      const content = this.inspectOverlay(combined);
+      const contentHash = sha256(content);
+      const now = this.deps.clock.now().toISOString();
+      const evidence = uniqueStrings([...(existing?.evidence ?? []), ...(input.evidence ?? [])]);
+      const changed = existing === undefined || existing.content !== content;
+      const candidate: SkillOverlay = {
+        id: existing?.id ?? this.deps.ids.next(),
+        skillId: target.id,
+        version:
+          existing === undefined
+            ? await this.deps.overlays.nextVersion(target.id)
+            : changed
+              ? existing.version + 1
+              : existing.version,
+        content,
+        contentHash,
+        status: "active",
+        source: this.skillSource(input.source),
+        confidence: clampConfidence(input.confidence ?? existing?.confidence),
+        evidence,
+        baseVersion: target.version,
+        baseHash: target.contentHash,
+        createdAt: existing?.createdAt ?? now,
+        updatedAt: now,
+      };
+      const saved =
         existing === undefined
-          ? await this.deps.overlays.nextVersion(target.id)
-          : changed
-            ? existing.version + 1
-            : existing.version,
-      content,
-      contentHash,
-      status: "active",
-      source: this.skillSource(input.source),
-      confidence: clampConfidence(input.confidence ?? existing?.confidence),
-      evidence,
-      baseVersion: target.version,
-      baseHash: target.contentHash,
-      createdAt: existing?.createdAt ?? now,
-      updatedAt: now,
-    };
-    await this.deps.overlays.save(overlay);
+          ? await this.deps.overlays.create(candidate)
+          : await this.deps.overlays.update(candidate, existing.version);
+      if (saved) {
+        overlay = candidate;
+        break;
+      }
+    }
+    if (overlay === undefined) {
+      throw new ConflictError("The skill overlay changed concurrently; retry the edit.");
+    }
 
     const base = await this.baseContent(target.id);
     const effectiveContent = composeEffectiveSkill(base, overlay);
-    await this.deps.projection.write(target.path, effectiveContent);
+    try {
+      await this.deps.projection.write(target.path, effectiveContent);
+    } catch (error) {
+      if (previous === undefined) {
+        await this.deps.overlays.save({
+          ...overlay,
+          status: "expired",
+          updatedAt: this.deps.clock.now().toISOString(),
+        });
+      } else {
+        await this.deps.overlays.save(previous);
+      }
+      throw error;
+    }
     return { overlay, skill: target, effectiveContent, warnings: [] };
   }
 
@@ -308,77 +343,81 @@ export class SkillService {
     if (target.locked) {
       throw new ConflictError(`Skill ${target.id} is locked.`);
     }
-    const existing = await this.deps.overlays.getActive(target.id);
-    if (existing === undefined) {
-      throw new NotFoundError("skill overlay", target.id);
-    }
-    const oldText = input.oldText?.trim() ?? "";
+    const oldText = input.oldText ?? "";
     if (oldText.length === 0) {
       throw new ValidationError("Overlay replace and remove require oldText.");
     }
-    const position = existing.content.indexOf(oldText);
-    if (position < 0) {
-      throw new ValidationError("The oldText was not found in the active overlay.");
-    }
-    if (existing.content.indexOf(oldText, position + oldText.length) >= 0) {
-      throw new ValidationError(
-        "The oldText is ambiguous; provide a longer substring unique to one overlay entry.",
-      );
-    }
 
-    const now = this.deps.clock.now().toISOString();
-    let content: string;
-    if (input.operation === "replace") {
-      if (input.content === undefined || input.content.trim().length === 0) {
-        throw new ValidationError("Overlay replace requires non-empty content.");
+    let overlay: SkillOverlay | undefined;
+    let previous: SkillOverlay | undefined;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const existing = await this.deps.overlays.getActive(target.id);
+      previous = existing;
+      if (existing === undefined) {
+        throw new NotFoundError("skill overlay", target.id);
       }
-      const replacement = this.inspectOverlay(input.content);
-      content = existing.content.replace(oldText, replacement);
-    } else {
-      content = existing.content
-        .replace(oldText, "")
-        .replace(/\n{3,}/g, "\n\n")
-        .trim();
-    }
+      if (existing.status === "ready") {
+        throw new ConflictError(
+          `Skill overlay ${existing.id} is awaiting consolidation approval; reject the merge or apply it before editing.`,
+        );
+      }
+      const position = existing.content.indexOf(oldText);
+      if (position < 0) {
+        throw new ValidationError("The oldText was not found in the active overlay.");
+      }
+      if (existing.content.indexOf(oldText, position + oldText.length) >= 0) {
+        throw new ValidationError(
+          "The oldText is ambiguous; provide a longer substring unique to one overlay entry.",
+        );
+      }
 
-    const evidence = uniqueStrings([...existing.evidence, ...(input.evidence ?? [])]);
-    if (content.length === 0) {
-      const overlay: SkillOverlay = {
+      const now = this.deps.clock.now().toISOString();
+      let content: string;
+      if (input.operation === "replace") {
+        if (input.content === undefined || input.content.trim().length === 0) {
+          throw new ValidationError("Overlay replace requires non-empty content.");
+        }
+        const replacement = this.inspectOverlay(input.content);
+        content = existing.content.replace(oldText, () => replacement);
+      } else {
+        content = existing.content.replace(oldText, "");
+      }
+
+      const evidence = uniqueStrings([...existing.evidence, ...(input.evidence ?? [])]);
+      const normalized = content.length === 0 ? "" : this.inspectOverlay(content);
+      const changed = normalized !== existing.content;
+      const candidate: SkillOverlay = {
         ...existing,
-        version: existing.version + 1,
-        content,
-        contentHash: sha256(content),
-        status: "expired",
+        version: changed ? existing.version + 1 : existing.version,
+        content: normalized,
+        contentHash: sha256(normalized),
+        status: normalized.length === 0 ? "expired" : "active",
         source: this.skillSource(input.source),
         confidence: clampConfidence(input.confidence ?? existing.confidence),
         evidence,
+        baseVersion: target.version,
+        baseHash: target.contentHash,
         updatedAt: now,
       };
-      await this.deps.overlays.save(overlay);
-      const base = await this.baseContent(target.id);
-      await this.deps.projection.write(target.path, base);
-      return { overlay, skill: target, effectiveContent: base, warnings: [] };
+      if (await this.deps.overlays.update(candidate, existing.version)) {
+        overlay = candidate;
+        break;
+      }
     }
-
-    const normalized = this.inspectOverlay(content);
-    const changed = normalized !== existing.content;
-    const overlay: SkillOverlay = {
-      ...existing,
-      version: changed ? existing.version + 1 : existing.version,
-      content: normalized,
-      contentHash: sha256(normalized),
-      status: "active",
-      source: this.skillSource(input.source),
-      confidence: clampConfidence(input.confidence ?? existing.confidence),
-      evidence,
-      baseVersion: target.version,
-      baseHash: target.contentHash,
-      updatedAt: now,
-    };
-    await this.deps.overlays.save(overlay);
+    if (overlay === undefined) {
+      throw new ConflictError("The skill overlay changed concurrently; retry the edit.");
+    }
     const base = await this.baseContent(target.id);
-    const effectiveContent = composeEffectiveSkill(base, overlay);
-    await this.deps.projection.write(target.path, effectiveContent);
+    const effectiveContent =
+      overlay.status === "expired" ? base : composeEffectiveSkill(base, overlay);
+    try {
+      await this.deps.projection.write(target.path, effectiveContent);
+    } catch (error) {
+      if (previous !== undefined) {
+        await this.deps.overlays.save(previous);
+      }
+      throw error;
+    }
     return { overlay, skill: target, effectiveContent, warnings: [] };
   }
 
@@ -458,11 +497,17 @@ export class SkillService {
         lint: lint.issues,
       },
     });
-    await this.deps.overlays.save({
-      ...overlay,
-      status: "ready",
-      updatedAt: this.deps.clock.now().toISOString(),
-    });
+    const ready = await this.deps.overlays.update(
+      {
+        ...overlay,
+        status: "ready",
+        updatedAt: this.deps.clock.now().toISOString(),
+      },
+      overlay.version,
+    );
+    if (!ready) {
+      throw new ConflictError("The skill overlay changed while preparing consolidation.");
+    }
     return this.maybeApply(proposal, input.source, lint.issues);
   }
 
@@ -486,6 +531,9 @@ export class SkillService {
     const overlayId = this.metadataString(proposal, "overlayId");
     const overlay = await this.deps.overlays.getById(overlayId);
     if (overlay !== undefined && overlay.skillId === proposal.targetId) {
+      if (overlay.status !== "ready" && overlay.status !== "active") {
+        throw new ConflictError("The overlay is in a terminal state and cannot be reopened.");
+      }
       await this.deps.overlays.save({
         ...overlay,
         status: "active",
@@ -500,27 +548,43 @@ export class SkillService {
   }
 
   async applyProposal(proposal: LearningProposal): Promise<Skill | undefined> {
-    if (proposal.status !== "approved") {
-      throw new ConflictError(
-        `Proposal ${proposal.id} must be approved before it can be applied.`,
-        { proposalId: proposal.id, status: proposal.status },
-      );
+    const stored = await this.deps.proposals.getById(proposal.id);
+    if (stored === undefined) {
+      throw new NotFoundError("proposal", proposal.id);
+    }
+    if (stored.status !== "approved") {
+      throw new ConflictError(`Proposal ${stored.id} must be approved before it can be applied.`, {
+        proposalId: stored.id,
+        status: stored.status,
+      });
     }
 
     const now = this.deps.clock.now().toISOString();
-    switch (proposal.kind) {
+    switch (stored.kind) {
       case "skill_create":
-        return this.applyCreate(proposal, now);
+        return this.applyCreate(stored, now);
       case "skill_patch":
-        return this.applyPatch(proposal, now);
+        return this.applyPatch(stored, now);
       case "skill_overlay_add":
-        return this.applyOverlayAdd(proposal, now);
+        return this.applyOverlayAdd(stored, now);
       case "skill_archive":
-        return this.applyArchive(proposal, now);
+        return this.applyArchive(stored, now);
       case "skill_merge":
-        return this.applyMerge(proposal, now);
+        try {
+          return await this.applyMerge(stored, now);
+        } catch (error) {
+          const overlayId = this.metadataString(stored, "overlayId");
+          const overlay = await this.deps.overlays.getById(overlayId);
+          if (overlay?.status === "ready") {
+            await this.deps.overlays.update(
+              { ...overlay, status: "active", updatedAt: now },
+              overlay.version,
+            );
+          }
+          throw error;
+        }
       default:
-        throw new ValidationError(`Proposal kind ${proposal.kind} is not a skill change.`);
+        throw new ValidationError(`Proposal kind ${stored.kind} is not a skill change.`);
     }
   }
 
@@ -540,15 +604,23 @@ export class SkillService {
    */
   async cleanupStale(input: SkillCleanupInput = {}): Promise<SkillCleanupResult> {
     const olderThanDays = input.olderThanDays ?? 30;
-    if (!Number.isFinite(olderThanDays) || olderThanDays < 0) {
-      throw new ValidationError("olderThanDays must be a non-negative number.");
+    if (!Number.isFinite(olderThanDays) || olderThanDays < 0 || olderThanDays > 3650) {
+      throw new ValidationError("olderThanDays must be between 0 and 3650.");
+    }
+    if (input.scope === "project" && input.projectKey === undefined) {
+      throw new ValidationError("Project cleanup requires a projectKey.");
+    }
+    if (input.scope === "global" && input.projectKey !== undefined) {
+      throw new ValidationError("Global cleanup cannot carry a projectKey.");
+    }
+    if (input.ids !== undefined && input.ids.length === 0) {
+      throw new ValidationError("Cleanup ids must not be empty; omit ids to select by age.");
     }
     const dryRun = input.dryRun ?? true;
     const now = this.deps.clock.now();
     const cutoff = new Date(now.getTime() - olderThanDays * 86_400_000).toISOString();
     const archived = await this.deps.store.listArchived(cutoff, input.scope, input.projectKey);
-    const requested =
-      input.ids === undefined || input.ids.length === 0 ? undefined : new Set(input.ids);
+    const requested = input.ids === undefined ? undefined : new Set(input.ids);
     const candidates = archived
       .filter((skill) => requested === undefined || requested.has(skill.id))
       .map((skill): SkillCleanupCandidate => {
@@ -601,6 +673,7 @@ export class SkillService {
       throw new ValidationError("A skill create proposal requires a targetId and targetPath.");
     }
     this.validatePlacement(proposal.scope as SkillScope, proposal.projectKey);
+    this.validateManagedPath(proposal.targetPath);
     const name = this.metadataString(proposal, "name");
     const description = this.metadataString(proposal, "description");
     this.validateMetadata(name, description);
@@ -636,7 +709,7 @@ export class SkillService {
     await this.deps.projection.write(skill.path, content);
     await this.deps.store.save(skill);
     const revision = await this.saveRevision(skill, content, "proposal:create");
-    await this.deps.proposals.markApplied(proposal.id, now, revision);
+    await this.markApplied(proposal.id, now, revision);
     return skill;
   }
 
@@ -644,7 +717,7 @@ export class SkillService {
     if (proposal.targetId === undefined) {
       throw new ValidationError("A skill patch proposal requires a targetId.");
     }
-    const target = await this.requireSkill(proposal.targetId);
+    const target = await this.requireActiveSkill(proposal.targetId);
     if (target.locked) {
       throw new ConflictError(`Skill ${target.id} is locked.`);
     }
@@ -676,7 +749,7 @@ export class SkillService {
       });
     }
     const revision = await this.saveRevision(updated, content, "proposal:patch");
-    await this.deps.proposals.markApplied(proposal.id, now, revision);
+    await this.markApplied(proposal.id, now, revision);
     return updated;
   }
 
@@ -684,6 +757,8 @@ export class SkillService {
     if (proposal.targetId === undefined) {
       throw new ValidationError("A skill overlay proposal requires a targetId.");
     }
+    const target = await this.requireActiveSkill(proposal.targetId);
+    this.assertBase(target, proposal);
     const result = await this.recordOverlay({
       skillId: proposal.targetId,
       content: proposal.proposedContent,
@@ -691,7 +766,7 @@ export class SkillService {
       evidence: proposal.evidence,
       confidence: proposal.confidence,
     });
-    await this.deps.proposals.markApplied(proposal.id, now);
+    await this.markApplied(proposal.id, now);
     return result.skill;
   }
 
@@ -699,7 +774,7 @@ export class SkillService {
     if (proposal.targetId === undefined) {
       throw new ValidationError("A skill archive proposal requires a targetId.");
     }
-    const target = await this.requireSkill(proposal.targetId);
+    const target = await this.requireActiveSkill(proposal.targetId);
     if (target.locked) {
       throw new ConflictError(`Skill ${target.id} is locked.`);
     }
@@ -718,7 +793,7 @@ export class SkillService {
       });
     }
     await this.deps.store.archive(target.id, now, archivedPath);
-    await this.deps.proposals.markApplied(proposal.id, now, revision);
+    await this.markApplied(proposal.id, now, revision);
     return { ...target, status: "archived", updatedAt: now, archivedPath };
   }
 
@@ -771,7 +846,7 @@ export class SkillService {
       mergedRevisionId: revision,
       updatedAt: now,
     });
-    await this.deps.proposals.markApplied(proposal.id, now, revision);
+    await this.markApplied(proposal.id, now, revision);
     return updated;
   }
 
@@ -937,6 +1012,20 @@ export class SkillService {
     }
   }
 
+  private validateManagedPath(path: string): void {
+    if (!isAbsolute(path)) {
+      throw new ValidationError("Managed skill paths must be absolute.");
+    }
+    if (basename(path) !== "SKILL.md") {
+      throw new ValidationError("Managed skill paths must end in SKILL.md.");
+    }
+    if (resolve(path) !== path) {
+      throw new ValidationError(
+        "Managed skill paths must be normalized and must not contain '..'.",
+      );
+    }
+  }
+
   private validateMetadata(name: string, description: string): void {
     if (name.trim().length === 0) {
       throw new ValidationError("Skill name cannot be empty.");
@@ -946,6 +1035,21 @@ export class SkillService {
     }
     if (description.length > 200) {
       throw new ValidationError("Skill description must be at most 200 characters.");
+    }
+  }
+
+  private async markApplied(
+    proposalId: string,
+    resolvedAt: string,
+    appliedRevisionId?: string,
+  ): Promise<void> {
+    const applied = await this.deps.proposals.markApplied(
+      proposalId,
+      resolvedAt,
+      appliedRevisionId,
+    );
+    if (applied === undefined) {
+      throw new ConflictError("The proposal is no longer approved and cannot be applied.");
     }
   }
 

@@ -110,6 +110,20 @@ function placement(
   return {};
 }
 
+async function assertSkillVisible(
+  runtime: OpenCodeRuntime,
+  identity: HostIdentity,
+  skillId: string,
+): Promise<void> {
+  const skill = await runtime.skills.get(skillId);
+  if (skill === undefined) {
+    throw new Error(`agent-mem skill not found: ${skillId}`);
+  }
+  if (skill.scope === "project" && skill.projectKey !== identity.projectKey) {
+    throw new Error(`agent-mem skill ${skillId} is not visible from this project.`);
+  }
+}
+
 function skillSlug(name: string): string {
   return (
     name
@@ -239,10 +253,11 @@ async function runIdleReview(
   options: OpenCodeAdapterOptions,
   sessionID: string,
 ): Promise<void> {
-  const identity = identityFor(context, options, sessionID, "user");
+  const agent = await sessionAgent(context, sessionID);
+  const identity = identityFor(context, options, sessionID, agent);
   const [transcript, snapshot, managedSkills, externalSkills] = await Promise.all([
     readTranscript(context, sessionID),
-    runtime.context.current(sessionID, "user"),
+    runtime.context.current(sessionID, agent),
     managedSkillReviewContext(runtime, identity.projectKey),
     externalSkillSummaries(context, runtime),
   ]);
@@ -252,7 +267,7 @@ async function runIdleReview(
 
   await runtime.learning.review({
     hostSessionId: sessionID,
-    agent: "user",
+    agent,
     transcript,
     ...(identity.projectKey === undefined ? {} : { projectKey: identity.projectKey }),
     workstreamSessionId: identity.workstream,
@@ -357,6 +372,7 @@ function registerTools(
           runtime.memory.search(input.query, {
             ...(input.scope === undefined ? {} : { scope: input.scope }),
             projectKey: identity.projectKey,
+            sessionId: identity.workstream,
             ...(input.limit === undefined ? {} : { limit: input.limit }),
           }),
         );
@@ -504,7 +520,7 @@ function registerTools(
           runtime.locks.acquire({
             scopeKey: identity.scopeKey,
             path: projectRelativePath(identity.projectRoot, input.path),
-            ownerActor: identity.actor,
+            ownerActor: String(toolContext.sessionID),
             hostSessionId: String(toolContext.sessionID),
             ...(input.mode === undefined ? {} : { mode: input.mode }),
             ...(input.ttlSeconds === undefined ? {} : { ttlSeconds: input.ttlSeconds }),
@@ -535,7 +551,7 @@ function registerTools(
           released: await runtime.locks.release(
             identity.scopeKey,
             projectRelativePath(identity.projectRoot, input.path),
-            identity.actor,
+            String(toolContext.sessionID),
           ),
         }));
       },
@@ -656,14 +672,21 @@ function registerTools(
       options: { namespace: "agent_mem", codemode: true },
       execute: async (rawInput, toolContext) => {
         const input = rawInput as { skillId: string; content: string };
-        return skillChange(context, () =>
-          runtime.skills.proposePatch({
+        const identity = identityFor(
+          context,
+          options,
+          String(toolContext.sessionID),
+          String(toolContext.agent),
+        );
+        return skillChange(context, async () => {
+          await assertSkillVisible(runtime, identity, input.skillId);
+          return runtime.skills.proposePatch({
             skillId: input.skillId,
             content: input.content,
             source: "agent",
             evidence: [`tool call ${String(toolContext.id)}`],
-          }),
-        );
+          });
+        });
       },
     });
 
@@ -680,13 +703,20 @@ function registerTools(
       options: { namespace: "agent_mem", codemode: true },
       execute: async (rawInput, toolContext) => {
         const input = rawInput as { skillId: string };
-        return skillChange(context, () =>
-          runtime.skills.proposeArchive({
+        const identity = identityFor(
+          context,
+          options,
+          String(toolContext.sessionID),
+          String(toolContext.agent),
+        );
+        return skillChange(context, async () => {
+          await assertSkillVisible(runtime, identity, input.skillId);
+          return runtime.skills.proposeArchive({
             skillId: input.skillId,
             source: "agent",
             evidence: [`tool call ${String(toolContext.id)}`],
-          }),
-        );
+          });
+        });
       },
     });
 
@@ -713,7 +743,14 @@ function registerTools(
           evidence?: string[];
           confidence?: number;
         };
+        const identity = identityFor(
+          context,
+          options,
+          String(toolContext.sessionID),
+          String(toolContext.agent),
+        );
         return tool(async () => {
+          await assertSkillVisible(runtime, identity, input.skillId);
           const result = await runtime.skills.recordOverlay({
             skillId: input.skillId,
             content: input.content,
@@ -754,7 +791,14 @@ function registerTools(
           evidence?: string[];
           confidence?: number;
         };
+        const identity = identityFor(
+          context,
+          options,
+          String(toolContext.sessionID),
+          String(toolContext.agent),
+        );
         return tool(async () => {
+          await assertSkillVisible(runtime, identity, input.skillId);
           const result = await runtime.skills.editOverlay({
             skillId: input.skillId,
             operation: input.operation,
@@ -780,9 +824,16 @@ function registerTools(
         properties: { skillId: { type: "string", minLength: 1 } },
       } as const,
       options: { namespace: "agent_mem", codemode: true },
-      execute: async (rawInput) => {
+      execute: async (rawInput, toolContext) => {
         const input = rawInput as { skillId: string };
+        const identity = identityFor(
+          context,
+          options,
+          String(toolContext.sessionID),
+          String(toolContext.agent),
+        );
         return tool(async () => {
+          await assertSkillVisible(runtime, identity, input.skillId);
           const [overlays, effectiveContent] = await Promise.all([
             runtime.skills.listOverlays(input.skillId),
             runtime.skills.getEffectiveContent(input.skillId),
@@ -808,14 +859,21 @@ function registerTools(
       options: { namespace: "agent_mem", codemode: true },
       execute: async (rawInput, toolContext) => {
         const input = rawInput as { skillId: string; force?: boolean };
-        return skillMerge(context, () =>
-          runtime.skills.proposeMerge({
+        const identity = identityFor(
+          context,
+          options,
+          String(toolContext.sessionID),
+          String(toolContext.agent),
+        );
+        return skillMerge(context, async () => {
+          await assertSkillVisible(runtime, identity, input.skillId);
+          return runtime.skills.proposeMerge({
             skillId: input.skillId,
             source: "agent",
             force: input.force === true,
             evidence: [`tool call ${String(toolContext.id)}`],
-          }),
-        );
+          });
+        });
       },
     });
 
@@ -837,14 +895,21 @@ function registerTools(
         },
       } as const,
       options: { namespace: "agent_mem", codemode: true },
-      execute: async (rawInput) => {
+      execute: async (rawInput, toolContext) => {
         const input = rawInput as {
           olderThanDays?: number;
           dryRun?: boolean;
           ids?: string[];
         };
+        const identity = identityFor(
+          context,
+          options,
+          String(toolContext.sessionID),
+          String(toolContext.agent),
+        );
         return tool(async () =>
           runtime.skills.cleanupStale({
+            projectKey: identity.projectKey,
             ...(input.olderThanDays === undefined ? {} : { olderThanDays: input.olderThanDays }),
             ...(input.dryRun === undefined ? {} : { dryRun: input.dryRun }),
             ...(input.ids === undefined ? {} : { ids: input.ids }),
@@ -864,11 +929,23 @@ function registerTools(
         },
       } as const,
       options: { namespace: "agent_mem", codemode: true },
-      execute: async (rawInput) => {
+      execute: async (rawInput, toolContext) => {
         const input = rawInput as {
           status?: "pending" | "approved" | "rejected" | "applied";
         };
-        return tool(async () => runtime.proposals.list(input.status));
+        const identity = identityFor(
+          context,
+          options,
+          String(toolContext.sessionID),
+          String(toolContext.agent),
+        );
+        return tool(async () => {
+          const proposals = await runtime.proposals.list(input.status);
+          return proposals.filter(
+            (proposal) =>
+              proposal.scope !== "project" || proposal.projectKey === identity.projectKey,
+          );
+        });
       },
     });
 
@@ -892,7 +969,10 @@ function registerTools(
           ]);
           return {
             memoryCount: memory.length,
-            pendingProposals: pending.length,
+            pendingProposals: pending.filter(
+              (proposal) =>
+                proposal.scope !== "project" || proposal.projectKey === identity.projectKey,
+            ).length,
             snapshotVersion: snapshot?.memoryVersion,
             projectKey: identity.projectKey,
             workstream: identity.workstream,
@@ -940,13 +1020,17 @@ function registerHooks(
       }
       const identity = identityFor(context, options, String(event.sessionID), String(event.agent));
       const relativePath = projectRelativePath(identity.projectRoot, rawPath);
+      if (relativePath.startsWith("../") || relativePath.startsWith("..\\")) {
+        return;
+      }
+      const owner = String(event.sessionID);
       await runtime.locks.assertAvailable(
         identity.scopeKey,
         relativePath,
-        identity.actor,
+        owner,
         runtime.config.locks.mode,
       );
-      await runtime.locks.renew(identity.scopeKey, relativePath, identity.actor);
+      await runtime.locks.renew(identity.scopeKey, relativePath, owner);
     }),
 
     context.tool.hook("execute.after", async (event) => {
@@ -1171,17 +1255,22 @@ function registerCommands(
         }
         const approved = await runtime.proposals.approve(id);
         let applied = "approved";
-        if (approved.kind.startsWith("memory_")) {
-          const entry = await runtime.memory.applyProposal(approved);
-          applied = entry === undefined ? "applied (removed)" : `applied (${entry.id})`;
-        } else if (approved.kind.startsWith("skill_")) {
-          const skill = await runtime.skills.applyProposal(approved);
-          applied = skill === undefined ? "applied" : `applied (${skill.id})`;
-          try {
-            await context.skill.reload();
-          } catch {
-            // The file is written; the host may still pick it up on the next scan.
+        try {
+          if (approved.kind.startsWith("memory_")) {
+            const entry = await runtime.memory.applyProposal(approved);
+            applied = entry === undefined ? "applied (removed)" : `applied (${entry.id})`;
+          } else if (approved.kind.startsWith("skill_")) {
+            const skill = await runtime.skills.applyProposal(approved);
+            applied = skill === undefined ? "applied" : `applied (${skill.id})`;
+            try {
+              await context.skill.reload();
+            } catch {
+              // The file is written; the host may still pick it up on the next scan.
+            }
           }
+        } catch (error) {
+          await runtime.proposals.reopen(id).catch(() => undefined);
+          throw error;
         }
         await respond(context, String(invocation.sessionID), `agent-mem: ${id} ${applied}`);
       },
@@ -1215,9 +1304,14 @@ function registerCommands(
           await respond(context, String(invocation.sessionID), "Usage: /memory-search <query>");
           return;
         }
-        const identity = identityFor(context, options, String(invocation.sessionID), "user");
+        const sessionID = String(invocation.sessionID);
+        const agent = await sessionAgent(context, sessionID);
+        const identity = identityFor(context, options, sessionID, agent);
         const [memory, decisions] = await Promise.all([
-          runtime.memory.search(query, { projectKey: identity.projectKey }),
+          runtime.memory.search(query, {
+            ...(identity.projectKey === undefined ? {} : { projectKey: identity.projectKey }),
+            sessionId: identity.workstream,
+          }),
           runtime.decisions.search({ sessionId: identity.workstream, query }),
         ]);
         await respond(
@@ -1233,10 +1327,11 @@ function registerCommands(
       description: "Run a model-assisted review of this session and stage memory proposals.",
       execute: async (invocation) => {
         const sessionID = String(invocation.sessionID);
-        const identity = identityFor(context, options, sessionID, "user");
+        const agent = await sessionAgent(context, sessionID);
+        const identity = identityFor(context, options, sessionID, agent);
         const [transcript, snapshot, managedSkills, externalSkills] = await Promise.all([
           readTranscript(context, sessionID),
-          runtime.context.current(sessionID, "user"),
+          runtime.context.current(sessionID, agent),
           managedSkillReviewContext(runtime, identity.projectKey),
           externalSkillSummaries(context, runtime),
         ]);
@@ -1246,7 +1341,7 @@ function registerCommands(
         }
         const result = await runtime.learning.review({
           hostSessionId: sessionID,
-          agent: "user",
+          agent,
           transcript,
           ...(identity.projectKey === undefined ? {} : { projectKey: identity.projectKey }),
           workstreamSessionId: identity.workstream,
@@ -1271,7 +1366,7 @@ function registerCommands(
           sessionID,
           [
             `agent-mem review: ${result.signals.length} signals, ${result.proposals.length} proposals`,
-            ...result.proposals.map((proposal) => `${proposal.id}: ${proposal.proposedContent}`),
+            ...result.proposals.map((proposal) => `${proposal.id}: ${proposal.kind}`),
             result.proposals.length === 0
               ? "No proposals staged."
               : "Use /memory-proposals to review.",
@@ -1444,7 +1539,10 @@ export default Plugin.define({
         return managedSkillPath(runtimeRef, identity, scope, name);
       },
     });
-    const runtime = await createOpenCodeRuntime(options, { reviewExecutor });
+    const runtime = await createOpenCodeRuntime(options, {
+      reviewExecutor,
+      projectRoot: context.location.project.canonical,
+    });
     runtimeRef = runtime;
     await Promise.all([
       registerTools(context, runtime, options),

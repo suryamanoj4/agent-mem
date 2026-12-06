@@ -75,4 +75,9 @@ export class SqliteLockStore implements LockStore {
       .all<SqliteRow>(now);
     return rows.map(mapLock).filter((lock): lock is WorkspaceLock => lock !== undefined);
   }
+
+  async deleteExpired(now: string): Promise<number> {
+    const result = this.database.prepare("DELETE FROM locks WHERE expires_at <= ?").run(now);
+    return result.changes;
+  }
 }
