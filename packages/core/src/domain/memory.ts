@@ -1,4 +1,4 @@
-export type MemoryScope = "user" | "global" | "project" | "workstream";
+export type MemoryScope = "user" | "agent" | "project" | "workstream";
 
 export type MemoryKind = "preference" | "fact" | "convention" | "lesson" | "constraint";
 
@@ -31,9 +31,39 @@ export interface MemoryEntry {
 export const MEMORY_SCOPE_PRECEDENCE: readonly MemoryScope[] = [
   "user",
   "project",
-  "global",
+  "agent",
   "workstream",
 ];
+
+export interface MemoryRevision {
+  readonly id: string;
+  readonly memoryId: string;
+  readonly version: number;
+  readonly content: string;
+  readonly contentHash: string;
+  readonly source: MemorySource;
+  readonly reason?: string;
+  readonly createdAt: string;
+}
+
+export interface MemoryBudget {
+  readonly user: number;
+  readonly agent: number;
+  readonly project: number;
+  readonly workstream: number;
+}
+
+/** Character budgets, not tokens. Intentionally small and configurable. */
+export const DEFAULT_MEMORY_BUDGETS: MemoryBudget = {
+  user: 1_400,
+  agent: 2_200,
+  project: 3_000,
+  workstream: 5_000,
+};
+
+export function memoryBudgetFor(scope: MemoryScope, budget = DEFAULT_MEMORY_BUDGETS): number {
+  return budget[scope];
+}
 
 export function memoryScopeRank(scope: MemoryScope): number {
   const rank = MEMORY_SCOPE_PRECEDENCE.indexOf(scope);

@@ -11,6 +11,14 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./sqlite": {
+      "types": "./dist/adapters/sqlite/index.d.ts",
+      "import": "./dist/adapters/sqlite/index.js"
+    },
+    "./privacy": {
+      "types": "./dist/adapters/privacy/filter.d.ts",
+      "import": "./dist/adapters/privacy/filter.js"
     }
   },
   "files": [

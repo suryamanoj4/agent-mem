@@ -1,15 +1,25 @@
 import type { ContextSnapshot } from "../domain/context.js";
 import type { Decision, DecisionType } from "../domain/decision.js";
 import type { LockMode, WorkspaceLock } from "../domain/lock.js";
-import type { MemoryEntry, MemoryScope } from "../domain/memory.js";
+import type { MemoryEntry, MemoryRevision, MemoryScope } from "../domain/memory.js";
 import type { LearningProposal, ProposalStatus } from "../domain/proposal.js";
-import type { Skill } from "../domain/skill.js";
+import type { Skill, SkillRevision } from "../domain/skill.js";
 
 export type NewDecision = Omit<Decision, "id" | "timestamp" | "archived">;
 
+export interface DecisionSearchInput {
+  readonly sessionId: string;
+  readonly query?: string;
+  readonly decisionTypes?: readonly DecisionType[];
+  readonly actorId?: string;
+  readonly includeArchived?: boolean;
+  readonly limit?: number;
+}
+
 export interface DecisionStore {
   append(input: NewDecision): Promise<Decision>;
-  search(sessionId: string, query?: string, limit?: number): Promise<readonly Decision[]>;
+  getById(id: string): Promise<Decision | undefined>;
+  search(input: DecisionSearchInput): Promise<readonly Decision[]>;
   listByType(
     sessionId: string,
     decisionType: DecisionType,
@@ -25,15 +35,30 @@ export type NewMemoryEntry = Omit<
 export interface MemoryStore {
   save(entry: MemoryEntry): Promise<MemoryEntry>;
   getById(id: string): Promise<MemoryEntry | undefined>;
+  findActiveByHash(
+    scope: MemoryScope,
+    projectKey: string | undefined,
+    contentHash: string,
+  ): Promise<MemoryEntry | undefined>;
   list(scope: MemoryScope, projectKey?: string): Promise<readonly MemoryEntry[]>;
+  listAllActive(projectKey?: string): Promise<readonly MemoryEntry[]>;
   archive(id: string, updatedAt: string): Promise<void>;
+  saveRevision(revision: MemoryRevision): Promise<void>;
+  listRevisions(memoryId: string): Promise<readonly MemoryRevision[]>;
 }
 
 export interface SkillStore {
   save(skill: Skill): Promise<Skill>;
   getById(id: string): Promise<Skill | undefined>;
+  findByPath(
+    scope: Skill["scope"],
+    projectKey: string | undefined,
+    path: string,
+  ): Promise<Skill | undefined>;
   list(scope?: Skill["scope"], projectKey?: string): Promise<readonly Skill[]>;
   archive(id: string, updatedAt: string): Promise<void>;
+  saveRevision(revision: SkillRevision): Promise<void>;
+  listRevisions(skillId: string): Promise<readonly SkillRevision[]>;
 }
 
 export interface ProposalStore {
@@ -57,7 +82,23 @@ export interface LockStore {
   acquire(lock: WorkspaceLock): Promise<boolean>;
   release(scopeKey: string, path: string, ownerActor: string): Promise<boolean>;
   get(scopeKey: string, path: string): Promise<WorkspaceLock | undefined>;
+  listByScope(scopeKey: string): Promise<readonly WorkspaceLock[]>;
   listExpired(now: string): Promise<readonly WorkspaceLock[]>;
+}
+
+export interface ActivityRecord {
+  readonly id: string;
+  readonly hostSessionId: string;
+  readonly actorId: string;
+  readonly kind: string;
+  readonly path?: string;
+  readonly metadata?: Readonly<Record<string, unknown>>;
+  readonly createdAt: string;
+}
+
+export interface ActivityStore {
+  record(activity: ActivityRecord): Promise<void>;
+  list(hostSessionId: string, limit?: number): Promise<readonly ActivityRecord[]>;
 }
 
 export type { LockMode };

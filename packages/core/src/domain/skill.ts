@@ -4,6 +4,17 @@ export type SkillStatus = "active" | "archived";
 
 export type SkillSource = "user" | "agent" | "review" | "import";
 
+export interface SkillRevision {
+  readonly id: string;
+  readonly skillId: string;
+  readonly version: number;
+  readonly content: string;
+  readonly contentHash: string;
+  readonly source: SkillSource;
+  readonly reason?: string;
+  readonly createdAt: string;
+}
+
 export interface Skill {
   readonly id: string;
   readonly managed: boolean;

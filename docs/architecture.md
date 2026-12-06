@@ -37,7 +37,7 @@ one plane to another is an explicit learning action.
 | Scope        | Visibility          | Default write policy                  |
 | ------------ | ------------------- | ------------------------------------- |
 | `user`       | All projects        | User or approved proposal             |
-| `global`     | All projects        | Agent proposal; approval configurable |
+| `agent`      | All projects        | Agent proposal; approval configurable |
 | `project`    | Matching project    | Agent proposal; approval configurable |
 | `workstream` | Matching workstream | Agent decisions/notes                 |
 
@@ -150,7 +150,7 @@ Sources:
 | Signal                            | Destination                        |
 | --------------------------------- | ---------------------------------- |
 | Identity, tone, verbosity         | `user` memory                      |
-| Environment, cross-project lesson | `global` memory                    |
+| Environment, cross-project lesson | `agent` memory                     |
 | Repo convention or command        | `project` memory or a doc proposal |
 | Repeatable workflow               | skill proposal                     |
 | What happened                     | decision                           |
@@ -202,7 +202,7 @@ Skills are standard `SKILL.md` documents with progressive disclosure.
 write them by default.
 
 - User preferences go to user memory.
-- Agent lessons go to global/project memory.
+- Agent lessons go to agent/project memory.
 - Procedures go to skills.
 - Project conventions can be proposed as a separate diff.
 - If generated instructions are desired, use a dedicated generated file added to
