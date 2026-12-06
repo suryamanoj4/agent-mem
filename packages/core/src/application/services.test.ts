@@ -177,6 +177,9 @@ describe("lock service", () => {
       mode: "strict",
     });
     expect(acquired.acquired).toBe(true);
+    const renewed = await locks.renew("worktree:/repo", "src/index.ts", "agent-a");
+    expect(renewed?.ownerActor).toBe("agent-a");
+    expect(await locks.renew("worktree:/repo", "src/index.ts", "agent-b")).toBeUndefined();
     await expect(
       locks.assertAvailable("worktree:/repo", "src/index.ts", "agent-b", "strict"),
     ).rejects.toBeInstanceOf(LockedError);

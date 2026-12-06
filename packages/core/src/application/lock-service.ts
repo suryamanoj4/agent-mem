@@ -77,6 +77,32 @@ export class LockService {
     };
   }
 
+  /**
+   * Extend a lock only when the caller still owns it. This is the heartbeat
+   * used before write-like tool calls; it never steals another agent's lock.
+   */
+  async renew(
+    scopeKey: string,
+    path: string,
+    ownerActor: string,
+    ttlSeconds?: number,
+  ): Promise<WorkspaceLock | undefined> {
+    const normalized = normalizeLockPath(path);
+    const existing = await this.deps.store.get(scopeKey, normalized);
+    if (existing === undefined || existing.ownerActor !== ownerActor) {
+      return undefined;
+    }
+    const result = await this.acquire({
+      scopeKey,
+      path: normalized,
+      ownerActor,
+      hostSessionId: existing.hostSessionId,
+      mode: existing.mode,
+      ...(ttlSeconds === undefined ? {} : { ttlSeconds }),
+    });
+    return result.acquired ? result.lock : undefined;
+  }
+
   async release(scopeKey: string, path: string, ownerActor: string): Promise<boolean> {
     return this.deps.store.release(scopeKey, normalizeLockPath(path), ownerActor);
   }

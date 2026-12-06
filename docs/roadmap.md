@@ -5,10 +5,10 @@ This is a delivery sequence, not a promise of dates.
 ## Current status
 
 - Phases 0–3 are implemented for the TypeScript core and the OpenCode adapter.
-- Phase 4 is mostly implemented: lock guard, activity logging, idle review,
-  external skill indexing, model-assisted review, review-driven managed skill
-  proposals, compaction digests, and fork snapshot inheritance are in place.
-  Lock heartbeat renewal remains.
+- Phase 4 is implemented: lock guard, lock heartbeat renewal, activity logging,
+  idle review, external skill indexing, model-assisted review, review-driven
+  managed skill proposals, compaction digests, and fork snapshot inheritance
+  are in place.
 - Phase 5 has not started. The CLI adapter is still a scaffold, and no legacy
   database importer exists yet.
 

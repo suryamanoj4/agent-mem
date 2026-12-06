@@ -750,12 +750,14 @@ function registerHooks(
         return;
       }
       const identity = identityFor(context, options, String(event.sessionID), String(event.agent));
+      const relativePath = projectRelativePath(identity.projectRoot, rawPath);
       await runtime.locks.assertAvailable(
         identity.scopeKey,
-        projectRelativePath(identity.projectRoot, rawPath),
+        relativePath,
         identity.actor,
         runtime.config.locks.mode,
       );
+      await runtime.locks.renew(identity.scopeKey, relativePath, identity.actor);
     }),
 
     context.tool.hook("execute.after", async (event) => {
