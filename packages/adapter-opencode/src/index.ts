@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { DecisionType } from "@agent-mem/core";
+import type { DecisionType, ExternalSkillSummary, SkillChangeResult } from "@agent-mem/core";
 import { Plugin } from "@opencode/plugin";
 import {
   type HostIdentity,
@@ -47,6 +47,23 @@ async function tool<T>(run: () => Promise<T>): Promise<ToolResult> {
   } catch (error) {
     return failed(error);
   }
+}
+
+async function skillChange(
+  context: OpenCodeContext,
+  run: () => Promise<SkillChangeResult>,
+): Promise<ToolResult> {
+  return tool(async () => {
+    const result = await run();
+    if (result.status === "applied") {
+      try {
+        await context.skill.reload();
+      } catch {
+        // The file is written; the host may still pick it up on the next scan.
+      }
+    }
+    return result;
+  });
 }
 
 function identityFor(
@@ -114,6 +131,101 @@ async function readTranscript(context: OpenCodeContext, sessionID: string): Prom
     }
   }
   return lines.slice(-40).join("\n");
+}
+
+function isManagedSkillPath(runtime: OpenCodeRuntime, path: string): boolean {
+  const normalized = path.replaceAll("\\", "/");
+  const managedRoot = runtime.skillsRoot.replaceAll("\\", "/");
+  return normalized.startsWith(managedRoot) || normalized.includes("/.opencode/skills/agent-mem/");
+}
+
+/**
+ * Skills already installed in the host are part of the user's environment.
+ * They are read-only from agent-mem's point of view: surface them in the
+ * context index, but never persist or rewrite them.
+ */
+async function externalSkillSummaries(
+  context: OpenCodeContext,
+  runtime: OpenCodeRuntime,
+): Promise<readonly ExternalSkillSummary[]> {
+  try {
+    const result = await context.skill.list();
+    return result.data
+      .filter((skill) => !isManagedSkillPath(runtime, String(skill.path)))
+      .map((skill) => ({
+        id: String(skill.id),
+        name: String(skill.name),
+        ...(skill.description === undefined ? {} : { description: String(skill.description) }),
+        path: String(skill.path),
+        source: "host",
+      }));
+  } catch {
+    return [];
+  }
+}
+
+async function managedSkillReviewContext(
+  runtime: OpenCodeRuntime,
+  projectKey: string | undefined,
+): Promise<string> {
+  const skills = [
+    ...(await runtime.skills.list("global")),
+    ...(projectKey === undefined ? [] : await runtime.skills.list("project", projectKey)),
+  ].slice(0, 5);
+  const blocks: string[] = [];
+  for (const skill of skills) {
+    const content = await runtime.skills.getContent(skill.id);
+    blocks.push(
+      [
+        `id: ${skill.id}`,
+        `name: ${skill.name}`,
+        `description: ${skill.description}`,
+        `scope: ${skill.scope}`,
+        `version: ${skill.version}`,
+        `contentHash: ${skill.contentHash}`,
+        `content:\n${(content ?? "").slice(0, 2000)}`,
+      ].join("\n"),
+    );
+  }
+  return blocks.join("\n\n").slice(0, 8000);
+}
+
+async function runIdleReview(
+  context: OpenCodeContext,
+  runtime: OpenCodeRuntime,
+  options: OpenCodeAdapterOptions,
+  sessionID: string,
+): Promise<void> {
+  const identity = identityFor(context, options, sessionID, "user");
+  const [transcript, snapshot, managedSkills, externalSkills] = await Promise.all([
+    readTranscript(context, sessionID),
+    runtime.context.current(sessionID, "user"),
+    managedSkillReviewContext(runtime, identity.projectKey),
+    externalSkillSummaries(context, runtime),
+  ]);
+  if (transcript.trim().length === 0) {
+    return;
+  }
+
+  await runtime.learning.review({
+    hostSessionId: sessionID,
+    agent: "user",
+    transcript,
+    ...(identity.projectKey === undefined ? {} : { projectKey: identity.projectKey }),
+    workstreamSessionId: identity.workstream,
+    ...(snapshot === undefined ? {} : { memoryContext: snapshot.renderedText.slice(0, 6000) }),
+    skillContext: [
+      managedSkills,
+      ...externalSkills.map((skill) =>
+        skill.description === undefined
+          ? `${skill.name} (external, read-only)`
+          : `${skill.name} (external, read-only): ${skill.description}`,
+      ),
+    ]
+      .filter((line) => line.length > 0)
+      .join("\n")
+      .slice(0, 10000),
+  });
 }
 
 function registerTools(
@@ -233,6 +345,7 @@ function registerTools(
             workstreamSessionId: identity.workstream,
             scopeKey: identity.scopeKey,
             refresh: input.refresh === true,
+            externalSkills: await externalSkillSummaries(context, runtime),
           }),
         );
       },
@@ -470,7 +583,7 @@ function registerTools(
           String(toolContext.sessionID),
           String(toolContext.agent),
         );
-        return tool(async () =>
+        return skillChange(context, () =>
           runtime.skills.proposeCreate({
             scope: input.scope,
             ...(input.scope === "project" ? { projectKey: identity.projectKey } : {}),
@@ -500,7 +613,7 @@ function registerTools(
       options: { namespace: "agent_mem", codemode: true },
       execute: async (rawInput, toolContext) => {
         const input = rawInput as { skillId: string; content: string };
-        return tool(async () =>
+        return skillChange(context, () =>
           runtime.skills.proposePatch({
             skillId: input.skillId,
             content: input.content,
@@ -524,7 +637,7 @@ function registerTools(
       options: { namespace: "agent_mem", codemode: true },
       execute: async (rawInput, toolContext) => {
         const input = rawInput as { skillId: string };
-        return tool(async () =>
+        return skillChange(context, () =>
           runtime.skills.proposeArchive({
             skillId: input.skillId,
             source: "agent",
@@ -589,6 +702,9 @@ function registerHooks(
   runtime: OpenCodeRuntime,
   options: OpenCodeAdapterOptions,
 ) {
+  const idleTurns = new Map<string, number>();
+  const reviewing = new Set<string>();
+
   return Promise.all([
     context.session.hook("context", async (session) => {
       const identity = identityFor(
@@ -603,6 +719,7 @@ function registerHooks(
         projectKey: identity.projectKey,
         workstreamSessionId: identity.workstream,
         scopeKey: identity.scopeKey,
+        externalSkills: await externalSkillSummaries(context, runtime),
       });
       session.system.push({ type: "text", text: snapshot.renderedText });
     }),
@@ -644,13 +761,32 @@ function registerHooks(
     }),
 
     context.session.hook("experimental.idle", async (event) => {
-      const identity = identityFor(context, options, String(event.sessionID), "system");
+      const sessionID = String(event.sessionID);
+      const identity = identityFor(context, options, sessionID, "system");
       const locks = await runtime.locks.list(identity.scopeKey);
       await Promise.all(
         locks
-          .filter((lock) => lock.hostSessionId === String(event.sessionID))
+          .filter((lock) => lock.hostSessionId === sessionID)
           .map((lock) => runtime.locks.release(identity.scopeKey, lock.path, lock.ownerActor)),
       );
+
+      if (runtime.config.review.mode !== "auto") {
+        return;
+      }
+
+      const turns = (idleTurns.get(sessionID) ?? 0) + 1;
+      idleTurns.set(sessionID, turns);
+      if (turns < runtime.config.review.everyTurns || reviewing.has(sessionID)) {
+        return;
+      }
+
+      idleTurns.set(sessionID, 0);
+      reviewing.add(sessionID);
+      void runIdleReview(context, runtime, options, sessionID)
+        .catch(() => undefined)
+        .finally(() => {
+          reviewing.delete(sessionID);
+        });
     }),
   ]);
 }
@@ -706,6 +842,7 @@ function registerCommands(
           workstreamSessionId: identity.workstream,
           scopeKey: identity.scopeKey,
           refresh: true,
+          externalSkills: await externalSkillSummaries(context, runtime),
         });
         await respond(
           context,
@@ -797,6 +934,11 @@ function registerCommands(
         } else if (approved.kind.startsWith("skill_")) {
           const skill = await runtime.skills.applyProposal(approved);
           applied = skill === undefined ? "applied" : `applied (${skill.id})`;
+          try {
+            await context.skill.reload();
+          } catch {
+            // The file is written; the host may still pick it up on the next scan.
+          }
         }
         await respond(context, String(invocation.sessionID), `agent-mem: ${id} ${applied}`);
       },
@@ -844,10 +986,11 @@ function registerCommands(
       execute: async (invocation) => {
         const sessionID = String(invocation.sessionID);
         const identity = identityFor(context, options, sessionID, "user");
-        const [transcript, snapshot, skills] = await Promise.all([
+        const [transcript, snapshot, managedSkills, externalSkills] = await Promise.all([
           readTranscript(context, sessionID),
           runtime.context.current(sessionID, "user"),
-          runtime.skills.list("global"),
+          managedSkillReviewContext(runtime, identity.projectKey),
+          externalSkillSummaries(context, runtime),
         ]);
         if (transcript.trim().length === 0) {
           await respond(context, sessionID, "agent-mem: no transcript to review yet.");
@@ -862,10 +1005,17 @@ function registerCommands(
           ...(snapshot === undefined
             ? {}
             : { memoryContext: snapshot.renderedText.slice(0, 6000) }),
-          skillContext: skills
-            .map((skill) => `${skill.name}: ${skill.description}`)
+          skillContext: [
+            managedSkills,
+            ...externalSkills.map((skill) =>
+              skill.description === undefined
+                ? `${skill.name} (external, read-only)`
+                : `${skill.name} (external, read-only): ${skill.description}`,
+            ),
+          ]
+            .filter((line) => line.length > 0)
             .join("\n")
-            .slice(0, 3000),
+            .slice(0, 10000),
           force: true,
         });
         await respond(
@@ -912,9 +1062,34 @@ export default Plugin.define({
   id: "agent-mem",
   async setup(context) {
     const options = context.options as OpenCodeAdapterOptions;
-    const runtime = await createOpenCodeRuntime(options, {
-      reviewExecutor: createOpenCodeReviewExecutor(context),
+    let runtimeRef: OpenCodeRuntime | undefined;
+    const reviewExecutor = createOpenCodeReviewExecutor(context, {
+      resolveManagedSkill: async (id) => {
+        const skill = await runtimeRef?.skills.get(id);
+        if (skill === undefined) {
+          return undefined;
+        }
+        return {
+          id: skill.id,
+          scope: skill.scope,
+          ...(skill.projectKey === undefined ? {} : { projectKey: skill.projectKey }),
+          path: skill.path,
+          name: skill.name,
+          description: skill.description,
+          version: skill.version,
+          contentHash: skill.contentHash,
+        };
+      },
+      resolveSkillPath: ({ scope, name }) => {
+        if (runtimeRef === undefined) {
+          return undefined;
+        }
+        const identity = identityFor(context, options, "", "review");
+        return managedSkillPath(runtimeRef, identity, scope, name);
+      },
     });
+    const runtime = await createOpenCodeRuntime(options, { reviewExecutor });
+    runtimeRef = runtime;
     await Promise.all([
       registerTools(context, runtime, options),
       registerHooks(context, runtime, options),

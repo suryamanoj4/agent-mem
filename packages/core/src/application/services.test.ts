@@ -247,4 +247,15 @@ describe("context assembler", () => {
     expect(snapshot.renderedText).toContain('<user_profile trust="user">');
     expect(snapshot.renderedText).toContain('<workstream_decisions trust="untrusted">');
   });
+
+  it("indexes external host skills without persisting or rewriting them", async () => {
+    const { context } = services();
+    const snapshot = await context.assemble({
+      hostSessionId: "host-3",
+      agent: "build",
+      externalSkills: [{ name: "global-review", description: "Review code before shipping." }],
+    });
+
+    expect(snapshot.renderedText).toContain("- global-review: Review code before shipping.");
+  });
 });

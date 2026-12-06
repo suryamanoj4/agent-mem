@@ -143,6 +143,9 @@ describe("skill service", () => {
       expect(patched.skill.contentHash).not.toBe(created.skill.contentHash);
     }
     expect(projection.files.get(created.skill.path)).toContain("before committing");
+    await expect(skills.getContent(created.skill.id)).resolves.toBe(
+      "# Testing\n\nRun tests before committing.",
+    );
   });
 
   it("rejects a patch when the target changed after the proposal was made", async () => {

@@ -13,6 +13,14 @@ import type {
 import type { Clock } from "../ports/system.js";
 import { sha256 } from "./hash.js";
 
+export interface ExternalSkillSummary {
+  readonly id?: string;
+  readonly name: string;
+  readonly description?: string;
+  readonly path?: string;
+  readonly source?: string;
+}
+
 export interface AssembleContextInput {
   readonly hostSessionId: string;
   readonly agent: string;
@@ -21,6 +29,11 @@ export interface AssembleContextInput {
   readonly scopeKey?: string;
   readonly refresh?: boolean;
   readonly mode?: ContextMode;
+  /**
+   * Skills already exposed by the host. They are indexed for context but never
+   * written to, or treated as managed skills.
+   */
+  readonly externalSkills?: readonly ExternalSkillSummary[];
 }
 
 export interface ContextAssemblerDeps {
@@ -76,6 +89,7 @@ export class ContextAssembler {
         (input.workstreamSessionId === undefined || entry.sessionId === input.workstreamSessionId),
     );
     const skills = await this.deps.skills.list();
+    const externalSkills = input.externalSkills ?? [];
     const decisions =
       input.workstreamSessionId === undefined
         ? []
@@ -130,7 +144,11 @@ export class ContextAssembler {
       });
     }
 
-    const skillBody = this.renderSkills(skills, this.deps.config.context.skillBudget);
+    const skillBody = this.renderSkills(
+      skills,
+      externalSkills,
+      this.deps.config.context.skillBudget,
+    );
     if (skillBody.length > 0) {
       sections.push({
         key: "skills",
@@ -216,11 +234,32 @@ export class ContextAssembler {
 
   private renderSkills(
     skills: readonly import("../domain/skill.js").Skill[],
+    externalSkills: readonly ExternalSkillSummary[],
     budget: number,
   ): string {
+    const seen = new Set(skills.map((skill) => skill.name.trim().toLowerCase()));
     const lines = skills.map(
       (skill) => `- ${sanitizeXmlText(skill.name)}: ${sanitizeXmlText(skill.description)}`,
     );
+
+    for (const skill of externalSkills) {
+      const name = skill.name.trim();
+      if (name.length === 0) {
+        continue;
+      }
+      const key = name.toLowerCase();
+      if (seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
+      const description = skill.description?.trim();
+      lines.push(
+        description === undefined || description.length === 0
+          ? `- ${sanitizeXmlText(name)}`
+          : `- ${sanitizeXmlText(name)}: ${sanitizeXmlText(description)}`,
+      );
+    }
+
     return truncate(lines.join("\n"), budget);
   }
 

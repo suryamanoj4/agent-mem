@@ -27,6 +27,12 @@ import {
 export interface OpenCodeAdapterOptions {
   readonly dataDir?: string;
   readonly databasePath?: string;
+  /**
+   * Root directory OpenCode scans for global skills. Managed skills are written
+   * under `<globalSkillsDir>/agent-mem` so OpenCode can discover them. Defaults
+   * to `$XDG_CONFIG_HOME/opencode/skills` (or `~/.config/opencode/skills`).
+   */
+  readonly globalSkillsDir?: string;
   readonly projectKey?: string;
   readonly workstream?: string;
   readonly config?: DeepPartial<AgentMemConfig>;
@@ -69,7 +75,10 @@ export async function createOpenCodeRuntime(
   const home = expandHome(options.dataDir ?? options.config?.home ?? "~/.agent-mem");
   const config = resolveConfig({ ...options.config, home });
   const databasePath = options.databasePath ?? join(home, "agent-mem.db");
-  const skillsRoot = join(home, "skills");
+  const globalSkillsRoot =
+    options.globalSkillsDir ??
+    join(process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config"), "opencode", "skills");
+  const skillsRoot = join(expandHome(globalSkillsRoot), "agent-mem");
   mkdirSync(dirname(databasePath), { recursive: true });
 
   const database = await openSqliteDatabase(databasePath);

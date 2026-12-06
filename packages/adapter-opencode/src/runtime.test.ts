@@ -19,7 +19,8 @@ afterEach(() => {
 describe("opencode runtime", () => {
   it("creates a durable database and wires the core services", async () => {
     directory = mkdtempSync(join(tmpdir(), "agent-mem-opencode-"));
-    runtime = await createOpenCodeRuntime({ dataDir: directory });
+    const globalSkillsDir = join(directory, "global-skills");
+    runtime = await createOpenCodeRuntime({ dataDir: directory, globalSkillsDir });
 
     const result = await runtime.memory.remember({
       scope: "user",
@@ -35,5 +36,6 @@ describe("opencode runtime", () => {
     });
     expect(snapshot.renderedText).toContain("Prefer short answers.");
     expect(runtime.config.home).toBe(directory);
+    expect(runtime.skillsRoot).toBe(join(globalSkillsDir, "agent-mem"));
   });
 });

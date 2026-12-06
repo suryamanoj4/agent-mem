@@ -164,6 +164,12 @@ export class SkillService {
     return this.deps.store.list(scope, projectKey);
   }
 
+  async getContent(skillId: string): Promise<string | undefined> {
+    const revisions = await this.deps.store.listRevisions(skillId);
+    const latest = [...revisions].sort((left, right) => right.version - left.version)[0];
+    return latest?.content;
+  }
+
   async listRevisions(skillId: string) {
     return this.deps.store.listRevisions(skillId);
   }
