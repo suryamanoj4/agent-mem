@@ -52,6 +52,8 @@ export function helpText(): string {
     "  agent-mem proposals approve <id>",
     "  agent-mem proposals reject <id>",
     "  agent-mem skills list [--scope <scope>] [--project <key>]",
+    "  agent-mem skills create <name> <description> --content-file <path> [--scope <scope>]",
+    "  agent-mem skills patch <id> --content-file <path>",
     "  agent-mem skills archive <id>",
     "  agent-mem init [--home <dir>]",
     "",
@@ -128,6 +130,24 @@ function projectFlag(flags: ReadonlyMap<string, string>): string {
 
 function workstreamFlag(flags: ReadonlyMap<string, string>, projectKey: string): string {
   return flags.get("workstream") ?? process.env.AGENT_MEM_WORKSTREAM ?? projectKey;
+}
+
+function skillSlug(name: string): string {
+  return (
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 60) || "skill"
+  );
+}
+
+function readContentFile(flags: ReadonlyMap<string, string>): string {
+  const path = flags.get("content-file");
+  if (path === undefined) {
+    throw new Error("Provide --content-file <path>.");
+  }
+  return readFileSync(expandHome(path), "utf8");
 }
 
 interface CliRuntime {
@@ -357,6 +377,50 @@ async function run(runtime: CliRuntime, argv: readonly string[]): Promise<number
             scope === "global" || scope === "project" ? scope : undefined,
             projectKey,
           ),
+        );
+        return 0;
+      }
+      if (subcommand === "create") {
+        const name = rest[0];
+        const description = rest.slice(1).join(" ").trim();
+        if (name === undefined || description.length === 0) {
+          throw new Error(
+            "Usage: agent-mem skills create <name> <description> --content-file <path>",
+          );
+        }
+        const requestedScope = flags.get("scope") ?? "global";
+        if (requestedScope !== "global" && requestedScope !== "project") {
+          throw new Error(`Unknown skill scope: ${requestedScope}`);
+        }
+        const slug = skillSlug(name);
+        const path =
+          requestedScope === "global"
+            ? join(runtime.home, "skills", slug, "SKILL.md")
+            : join(process.cwd(), ".agent-mem", "skills", "agent-mem", slug, "SKILL.md");
+        print(
+          await runtime.skills.proposeCreate({
+            scope: requestedScope,
+            path,
+            name,
+            description,
+            content: readContentFile(flags),
+            source: "user",
+            ...(requestedScope === "project" ? { projectKey } : {}),
+          }),
+        );
+        return 0;
+      }
+      if (subcommand === "patch") {
+        const id = rest[0];
+        if (id === undefined) {
+          throw new Error("Usage: agent-mem skills patch <id> --content-file <path>");
+        }
+        print(
+          await runtime.skills.proposePatch({
+            skillId: id,
+            content: readContentFile(flags),
+            source: "user",
+          }),
         );
         return 0;
       }

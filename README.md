@@ -96,6 +96,8 @@ node packages/adapter-cli/dist/bin.js memory remember "Use npm workspaces." \
 node packages/adapter-cli/dist/bin.js proposals list
 node packages/adapter-cli/dist/bin.js proposals approve <id>
 node packages/adapter-cli/dist/bin.js skills list
+node packages/adapter-cli/dist/bin.js skills create "Release check" \
+  "Verify release readiness." --content-file ./SKILL.md
 ```
 
 Use `--home` or `AGENT_MEM_HOME` to point the CLI at a different agent-mem home.
