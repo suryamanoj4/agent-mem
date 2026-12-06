@@ -6,6 +6,10 @@ export interface ReviewInput {
   readonly agent: string;
   readonly signals: readonly string[];
   readonly maxInputTokens: number;
+  readonly transcript?: string;
+  readonly projectKey?: string;
+  readonly memoryContext?: string;
+  readonly skillContext?: string;
 }
 
 export interface ReviewResult {

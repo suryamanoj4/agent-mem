@@ -8,6 +8,7 @@ import type { ProposalStore } from "../../ports/stores.js";
 import type { SqliteDatabase } from "./driver.js";
 import {
   asNumber,
+  asObject,
   asOptionalNumber,
   asOptionalString,
   asString,
@@ -35,6 +36,7 @@ function mapProposal(row: SqliteRow | undefined): LearningProposal | undefined {
     ...optional(asOptionalString(row.base_hash), "baseHash"),
     proposedContent: asString(row.proposed_content),
     ...optional(asOptionalString(row.diff), "diff"),
+    ...optional(asObject(row.metadata), "metadata"),
     evidence: asStringArray(row.evidence),
     confidence: asNumber(row.confidence, 0.5),
     status: asString(row.status, "pending") as ProposalStatus,
@@ -55,9 +57,9 @@ export class SqliteProposalStore implements ProposalStore {
         `INSERT INTO learning_proposals (
           id, kind, scope, project_key, session_id, memory_kind, target_type,
           target_id, target_path, base_version, base_hash, proposed_content,
-          diff, evidence, confidence, status, source, review_run_id, created_at,
-          resolved_at, applied_revision_id
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          diff, metadata, evidence, confidence, status, source, review_run_id,
+          created_at, resolved_at, applied_revision_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         proposal.id,
@@ -73,6 +75,7 @@ export class SqliteProposalStore implements ProposalStore {
         proposal.baseHash ?? null,
         proposal.proposedContent,
         proposal.diff ?? null,
+        proposal.metadata === undefined ? null : toJson(proposal.metadata),
         toJson(proposal.evidence),
         proposal.confidence,
         proposal.status,

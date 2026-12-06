@@ -3,6 +3,7 @@ import type { MemoryEntry } from "../../domain/memory.js";
 import type { LearningProposal } from "../../domain/proposal.js";
 import type { Skill } from "../../domain/skill.js";
 import {
+  CURRENT_SCHEMA_VERSION,
   createSqliteStores,
   migrate,
   openSqliteDatabase,
@@ -25,10 +26,10 @@ afterEach(() => {
 
 describe("sqlite migrations", () => {
   it("records the current schema version", () => {
-    expect(readSchemaVersion(database)).toBe(1);
+    expect(readSchemaVersion(database)).toBe(CURRENT_SCHEMA_VERSION);
     const second = migrate(database);
-    expect(second.from).toBe(1);
-    expect(second.to).toBe(1);
+    expect(second.from).toBe(CURRENT_SCHEMA_VERSION);
+    expect(second.to).toBe(CURRENT_SCHEMA_VERSION);
   });
 });
 

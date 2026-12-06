@@ -19,6 +19,10 @@
     "./privacy": {
       "types": "./dist/adapters/privacy/filter.d.ts",
       "import": "./dist/adapters/privacy/filter.js"
+    },
+    "./skills": {
+      "types": "./dist/adapters/skills/index.d.ts",
+      "import": "./dist/adapters/skills/index.js"
     }
   },
   "files": [

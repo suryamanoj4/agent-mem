@@ -27,6 +27,7 @@ export interface LearningProposal {
   readonly baseHash?: string;
   readonly proposedContent: string;
   readonly diff?: string;
+  readonly metadata?: Readonly<Record<string, unknown>>;
   readonly evidence: readonly string[];
   readonly confidence: number;
   readonly status: ProposalStatus;

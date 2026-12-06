@@ -11,8 +11,10 @@ import {
   MemoryService,
   ProposalService,
   resolveConfig,
+  SkillService,
 } from "@agent-mem/core";
 import { createPrivacyFilter } from "@agent-mem/core/privacy";
+import { FileSkillProjection } from "@agent-mem/core/skills";
 import {
   createSqliteStores,
   openSqliteDatabase,
@@ -36,6 +38,7 @@ export interface OpenCodeRuntime {
   readonly workstream?: string;
   readonly memory: MemoryService;
   readonly decisions: DecisionService;
+  readonly skills: SkillService;
   readonly proposals: ProposalService;
   readonly locks: LockService;
   readonly context: ContextAssembler;
@@ -83,6 +86,15 @@ export async function createOpenCodeRuntime(
       config,
     }),
     decisions: new DecisionService({ store: stores.decisions, privacy }),
+    skills: new SkillService({
+      store: stores.skills,
+      proposals: stores.proposals,
+      projection: new FileSkillProjection(),
+      privacy,
+      clock,
+      ids,
+      config,
+    }),
     proposals: new ProposalService({ store: stores.proposals, clock }),
     locks: new LockService({ store: stores.locks, clock, config }),
     context: new ContextAssembler({
