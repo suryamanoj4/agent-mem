@@ -11,6 +11,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./server": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
     }
   },
   "files": [
@@ -24,6 +28,7 @@
     "build": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@agent-mem/core": "0.0.0"
+    "@agent-mem/core": "0.0.0",
+    "@opencode/plugin": "^2.4.5"
   }
 }
