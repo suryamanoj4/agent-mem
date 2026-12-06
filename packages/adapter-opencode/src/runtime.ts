@@ -7,9 +7,11 @@ import {
   ContextAssembler,
   DecisionService,
   type DeepPartial,
+  LearningService,
   LockService,
   MemoryService,
   ProposalService,
+  type ReviewExecutor,
   resolveConfig,
   SkillService,
 } from "@agent-mem/core";
@@ -34,15 +36,22 @@ export interface OpenCodeRuntime {
   readonly database: SqliteDatabase;
   readonly stores: SqliteStores;
   readonly config: AgentMemConfig;
+  readonly home: string;
+  readonly skillsRoot: string;
   readonly projectKey?: string;
   readonly workstream?: string;
   readonly memory: MemoryService;
   readonly decisions: DecisionService;
   readonly skills: SkillService;
+  readonly learning: LearningService;
   readonly proposals: ProposalService;
   readonly locks: LockService;
   readonly context: ContextAssembler;
   close(): void;
+}
+
+export interface OpenCodeRuntimeDependencies {
+  readonly reviewExecutor?: ReviewExecutor;
 }
 
 function expandHome(input: string): string {
@@ -55,10 +64,12 @@ function expandHome(input: string): string {
 
 export async function createOpenCodeRuntime(
   options: OpenCodeAdapterOptions = {},
+  dependencies: OpenCodeRuntimeDependencies = {},
 ): Promise<OpenCodeRuntime> {
   const home = expandHome(options.dataDir ?? options.config?.home ?? "~/.agent-mem");
   const config = resolveConfig({ ...options.config, home });
   const databasePath = options.databasePath ?? join(home, "agent-mem.db");
+  const skillsRoot = join(home, "skills");
   mkdirSync(dirname(databasePath), { recursive: true });
 
   const database = await openSqliteDatabase(databasePath);
@@ -75,6 +86,8 @@ export async function createOpenCodeRuntime(
     database,
     stores,
     config,
+    home,
+    skillsRoot,
     ...(options.projectKey === undefined ? {} : { projectKey: options.projectKey }),
     ...(options.workstream === undefined ? {} : { workstream: options.workstream }),
     memory: new MemoryService({
@@ -89,11 +102,19 @@ export async function createOpenCodeRuntime(
     skills: new SkillService({
       store: stores.skills,
       proposals: stores.proposals,
-      projection: new FileSkillProjection(),
+      projection: new FileSkillProjection({ archiveDir: join(home, "archive", "skills") }),
       privacy,
       clock,
       ids,
       config,
+    }),
+    learning: new LearningService({
+      proposals: stores.proposals,
+      clock,
+      config,
+      ...(dependencies.reviewExecutor === undefined
+        ? {}
+        : { executor: dependencies.reviewExecutor }),
     }),
     proposals: new ProposalService({ store: stores.proposals, clock }),
     locks: new LockService({ store: stores.locks, clock, config }),

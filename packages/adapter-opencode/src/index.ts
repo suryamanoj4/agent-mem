@@ -8,6 +8,7 @@ import {
   projectRelativePath,
   readPathFromToolInput,
 } from "./identity.js";
+import { createOpenCodeReviewExecutor } from "./review-executor.js";
 import {
   createOpenCodeRuntime,
   type OpenCodeAdapterOptions,
@@ -68,6 +69,51 @@ function placement(
     return { sessionId: identity.workstream };
   }
   return {};
+}
+
+function skillSlug(name: string): string {
+  return (
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 60) || "skill"
+  );
+}
+
+function managedSkillPath(
+  runtime: OpenCodeRuntime,
+  identity: HostIdentity,
+  scope: "global" | "project",
+  name: string,
+): string {
+  const slug = skillSlug(name);
+  if (scope === "global") {
+    return `${runtime.skillsRoot}/${slug}/SKILL.md`;
+  }
+  return `${identity.projectRoot}/.opencode/skills/agent-mem/${slug}/SKILL.md`;
+}
+
+async function readTranscript(context: OpenCodeContext, sessionID: string): Promise<string> {
+  const messages = await context.session.context({ sessionID: sessionID as never });
+  const lines: string[] = [];
+  for (const message of messages) {
+    if (message.type === "user") {
+      lines.push(`User: ${message.text}`);
+      continue;
+    }
+    if (message.type === "assistant") {
+      const text = message.content
+        .filter((part) => part.type === "text")
+        .map((part) => part.text)
+        .join("\n")
+        .trim();
+      if (text.length > 0) {
+        lines.push(`Assistant: ${text}`);
+      }
+    }
+  }
+  return lines.slice(-40).join("\n");
 }
 
 function registerTools(
@@ -368,6 +414,127 @@ function registerTools(
     });
 
     editor.add({
+      name: "skill_list",
+      description: "List managed skills visible to this project.",
+      input: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          scope: { type: "string", enum: ["global", "project"] },
+        },
+      } as const,
+      options: { namespace: "agent_mem", codemode: true },
+      execute: async (rawInput, toolContext) => {
+        const input = rawInput as { scope?: "global" | "project" };
+        const identity = identityFor(
+          context,
+          options,
+          String(toolContext.sessionID),
+          String(toolContext.agent),
+        );
+        return tool(async () =>
+          runtime.skills.list(
+            input.scope,
+            input.scope === "project" ? identity.projectKey : undefined,
+          ),
+        );
+      },
+    });
+
+    editor.add({
+      name: "skill_create",
+      description:
+        "Propose a managed SKILL.md. Project skills and default approval mode require user approval.",
+      input: {
+        type: "object",
+        additionalProperties: false,
+        required: ["scope", "name", "description", "content"],
+        properties: {
+          scope: { type: "string", enum: ["global", "project"] },
+          name: { type: "string", minLength: 1, maxLength: 100 },
+          description: { type: "string", minLength: 1, maxLength: 200 },
+          content: { type: "string", minLength: 1, maxLength: 50000 },
+        },
+      } as const,
+      options: { namespace: "agent_mem", codemode: true },
+      execute: async (rawInput, toolContext) => {
+        const input = rawInput as {
+          scope: "global" | "project";
+          name: string;
+          description: string;
+          content: string;
+        };
+        const identity = identityFor(
+          context,
+          options,
+          String(toolContext.sessionID),
+          String(toolContext.agent),
+        );
+        return tool(async () =>
+          runtime.skills.proposeCreate({
+            scope: input.scope,
+            ...(input.scope === "project" ? { projectKey: identity.projectKey } : {}),
+            path: managedSkillPath(runtime, identity, input.scope, input.name),
+            name: input.name,
+            description: input.description,
+            content: input.content,
+            source: "agent",
+            evidence: [`tool call ${String(toolContext.id)}`],
+          }),
+        );
+      },
+    });
+
+    editor.add({
+      name: "skill_patch",
+      description: "Propose a new revision for a managed skill. External skills are never edited.",
+      input: {
+        type: "object",
+        additionalProperties: false,
+        required: ["skillId", "content"],
+        properties: {
+          skillId: { type: "string", minLength: 1 },
+          content: { type: "string", minLength: 1, maxLength: 50000 },
+        },
+      } as const,
+      options: { namespace: "agent_mem", codemode: true },
+      execute: async (rawInput, toolContext) => {
+        const input = rawInput as { skillId: string; content: string };
+        return tool(async () =>
+          runtime.skills.proposePatch({
+            skillId: input.skillId,
+            content: input.content,
+            source: "agent",
+            evidence: [`tool call ${String(toolContext.id)}`],
+          }),
+        );
+      },
+    });
+
+    editor.add({
+      name: "skill_archive",
+      description:
+        "Propose archiving a managed skill. The file is moved to the archive, not deleted.",
+      input: {
+        type: "object",
+        additionalProperties: false,
+        required: ["skillId"],
+        properties: { skillId: { type: "string", minLength: 1 } },
+      } as const,
+      options: { namespace: "agent_mem", codemode: true },
+      execute: async (rawInput, toolContext) => {
+        const input = rawInput as { skillId: string };
+        return tool(async () =>
+          runtime.skills.proposeArchive({
+            skillId: input.skillId,
+            source: "agent",
+            evidence: [`tool call ${String(toolContext.id)}`],
+          }),
+        );
+      },
+    });
+
+    editor.add({
       name: "proposal_list",
       description: "List pending memory and skill proposals awaiting user approval.",
       input: {
@@ -627,6 +794,9 @@ function registerCommands(
         if (approved.kind.startsWith("memory_")) {
           const entry = await runtime.memory.applyProposal(approved);
           applied = entry === undefined ? "applied (removed)" : `applied (${entry.id})`;
+        } else if (approved.kind.startsWith("skill_")) {
+          const skill = await runtime.skills.applyProposal(approved);
+          applied = skill === undefined ? "applied" : `applied (${skill.id})`;
         }
         await respond(context, String(invocation.sessionID), `agent-mem: ${id} ${applied}`);
       },
@@ -670,13 +840,69 @@ function registerCommands(
 
     editor.add({
       name: "memory-review",
-      description: "Review memory candidates. Model-assisted review is not enabled yet.",
+      description: "Run a model-assisted review of this session and stage memory proposals.",
       execute: async (invocation) => {
+        const sessionID = String(invocation.sessionID);
+        const identity = identityFor(context, options, sessionID, "user");
+        const [transcript, snapshot, skills] = await Promise.all([
+          readTranscript(context, sessionID),
+          runtime.context.current(sessionID, "user"),
+          runtime.skills.list("global"),
+        ]);
+        if (transcript.trim().length === 0) {
+          await respond(context, sessionID, "agent-mem: no transcript to review yet.");
+          return;
+        }
+        const result = await runtime.learning.review({
+          hostSessionId: sessionID,
+          agent: "user",
+          transcript,
+          ...(identity.projectKey === undefined ? {} : { projectKey: identity.projectKey }),
+          workstreamSessionId: identity.workstream,
+          ...(snapshot === undefined
+            ? {}
+            : { memoryContext: snapshot.renderedText.slice(0, 6000) }),
+          skillContext: skills
+            .map((skill) => `${skill.name}: ${skill.description}`)
+            .join("\n")
+            .slice(0, 3000),
+          force: true,
+        });
         await respond(
           context,
-          String(invocation.sessionID),
-          "agent-mem: review is available via /memory-proposals. Model-assisted review is opt-in and not configured.",
+          sessionID,
+          [
+            `agent-mem review: ${result.signals.length} signals, ${result.proposals.length} proposals`,
+            ...result.proposals.map((proposal) => `${proposal.id}: ${proposal.proposedContent}`),
+            result.proposals.length === 0
+              ? "No proposals staged."
+              : "Use /memory-proposals to review.",
+          ].join("\n"),
         );
+      },
+    });
+
+    editor.add({
+      name: "skill-list",
+      description: "List managed skills.",
+      execute: async (invocation) => {
+        const identity = identityFor(context, options, String(invocation.sessionID), "user");
+        const skills = await runtime.skills.list(undefined, identity.projectKey);
+        await respond(context, String(invocation.sessionID), JSON.stringify(skills, null, 2));
+      },
+    });
+
+    editor.add({
+      name: "skill-archive",
+      description: "Archive a managed skill by id. The file is retained in the archive.",
+      execute: async (invocation) => {
+        const id = invocation.prompt.text.trim();
+        if (id.length === 0) {
+          await respond(context, String(invocation.sessionID), "Usage: /skill-archive <id>");
+          return;
+        }
+        const result = await runtime.skills.proposeArchive({ skillId: id, source: "user" });
+        await respond(context, String(invocation.sessionID), JSON.stringify(result, null, 2));
       },
     });
   });
@@ -686,7 +912,9 @@ export default Plugin.define({
   id: "agent-mem",
   async setup(context) {
     const options = context.options as OpenCodeAdapterOptions;
-    const runtime = await createOpenCodeRuntime(options);
+    const runtime = await createOpenCodeRuntime(options, {
+      reviewExecutor: createOpenCodeReviewExecutor(context),
+    });
     await Promise.all([
       registerTools(context, runtime, options),
       registerHooks(context, runtime, options),
