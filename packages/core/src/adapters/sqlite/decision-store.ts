@@ -74,7 +74,7 @@ export class SqliteDecisionStore implements DecisionStore {
     const decision: Decision = {
       ...input,
       id: this.id(),
-      timestamp: this.now().toISOString(),
+      timestamp: input.timestamp ?? this.now().toISOString(),
       archived: false,
     };
 
@@ -109,6 +109,10 @@ export class SqliteDecisionStore implements DecisionStore {
   async getById(id: string): Promise<Decision | undefined> {
     const row = this.database.prepare("SELECT * FROM decisions WHERE id = ?").get<SqliteRow>(id);
     return mapDecision(row);
+  }
+
+  async findByIdempotencyKey(key: string): Promise<Decision | undefined> {
+    return this.findByKey(key);
   }
 
   async search(input: DecisionSearchInput): Promise<readonly Decision[]> {

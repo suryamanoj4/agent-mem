@@ -99,7 +99,12 @@ node packages/adapter-cli/dist/bin.js skills list
 node packages/adapter-cli/dist/bin.js skills lint --content-file ./SKILL.md
 node packages/adapter-cli/dist/bin.js skills create "Release check" \
   "Verify release readiness." --content-file ./SKILL.md
+node packages/adapter-cli/dist/bin.js import legacy --from ~/.config/agent-broker/decisions.db
 ```
+
+The legacy importer is idempotent: old numeric IDs become `legacy:<id>` idempotency
+keys, archived rows are skipped, and timestamps are preserved. Use `--dry-run` to
+inspect counts first.
 
 Use `--home` or `AGENT_MEM_HOME` to point the CLI at a different agent-mem home.
 

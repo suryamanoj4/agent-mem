@@ -14,6 +14,7 @@ export interface RecordDecisionInput {
   readonly source?: string;
   readonly idempotencyKey?: string;
   readonly metadata?: Readonly<Record<string, unknown>>;
+  readonly timestamp?: string;
 }
 
 export interface DecisionServiceDeps {
@@ -59,11 +60,16 @@ export class DecisionService {
       ...(input.source === undefined ? {} : { source: input.source }),
       ...(input.idempotencyKey === undefined ? {} : { idempotencyKey: input.idempotencyKey }),
       ...(input.metadata === undefined ? {} : { metadata: input.metadata }),
+      ...(input.timestamp === undefined ? {} : { timestamp: input.timestamp }),
     });
   }
 
   async search(input: DecisionSearchInput): Promise<readonly Decision[]> {
     return this.deps.store.search(input);
+  }
+
+  async findByIdempotencyKey(key: string): Promise<Decision | undefined> {
+    return this.deps.store.findByIdempotencyKey(key);
   }
 
   private inspect(text: string): string {

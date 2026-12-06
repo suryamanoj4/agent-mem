@@ -1,6 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { main } from "./index.js";
 
@@ -130,6 +131,99 @@ describe("CLI adapter", () => {
 
     const path = join(home, "skills", "release-check", "SKILL.md");
     await expect(readFile(path, "utf8")).resolves.toContain("Run the checks.");
+  });
+
+  it("imports legacy decisions idempotently and preserves timestamps", async () => {
+    const legacyPath = join(home, "legacy.db");
+    const legacy = new DatabaseSync(legacyPath);
+    legacy.exec(`
+      CREATE TABLE decisions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id TEXT NOT NULL,
+        agent_id TEXT NOT NULL,
+        author_type TEXT NOT NULL,
+        content TEXT NOT NULL,
+        decision_type TEXT NOT NULL,
+        timestamp INTEGER NOT NULL,
+        archived INTEGER NOT NULL DEFAULT 0
+      )
+    `);
+    const insert = legacy.prepare(
+      "INSERT INTO decisions (session_id, agent_id, author_type, content, decision_type, timestamp, archived) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    );
+    insert.run(
+      "feature-auth",
+      "claude",
+      "agent",
+      JSON.stringify({ summary: "Chose JWT for auth.", tags: ["auth"] }),
+      "architecture",
+      1_700_000_000,
+      0,
+    );
+    insert.run(
+      "feature-auth",
+      "codex",
+      "agent",
+      JSON.stringify({ summary: "Old archived note." }),
+      "note",
+      1_700_000_100,
+      1,
+    );
+    legacy.close();
+
+    const imported = await runCli([
+      "import",
+      "legacy",
+      "--from",
+      legacyPath,
+      "--project",
+      "demo",
+      "--home",
+      home,
+    ]);
+    expect(imported.code).toBe(0);
+    expect(parseJson(imported.stdout)).toMatchObject({
+      total: 2,
+      imported: 1,
+      skippedArchived: 1,
+      rejected: 0,
+    });
+
+    const current = new DatabaseSync(join(home, "agent-mem.db"));
+    const rows = current
+      .prepare(
+        "SELECT summary, project_key, idempotency_key, timestamp, source FROM decisions ORDER BY timestamp",
+      )
+      .all<{
+        summary: string;
+        project_key: string;
+        idempotency_key: string;
+        timestamp: string;
+        source: string;
+      }>();
+    current.close();
+    expect(rows).toEqual([
+      {
+        summary: "Chose JWT for auth.",
+        project_key: "demo",
+        idempotency_key: "legacy:1",
+        timestamp: "2023-11-14T22:13:20.000Z",
+        source: "legacy-import",
+      },
+    ]);
+
+    const repeated = await runCli([
+      "import",
+      "legacy",
+      "--from",
+      legacyPath,
+      "--project",
+      "demo",
+      "--home",
+      home,
+    ]);
+    expect(repeated.code).toBe(0);
+    expect(parseJson(repeated.stdout)).toMatchObject({ imported: 0, skippedExisting: 1 });
   });
 
   it("lints skill content and fails only on hard errors", async () => {

@@ -23,6 +23,7 @@ import {
   openSqliteDatabase,
   type SqliteDatabase,
 } from "@agent-mem/core/sqlite";
+import { importLegacyDecisions } from "./legacy-import.js";
 
 export const CLI_ADAPTER_NAME = "@agent-mem/cli";
 
@@ -56,6 +57,7 @@ export function helpText(): string {
     "  agent-mem skills create <name> <description> --content-file <path> [--scope <scope>]",
     "  agent-mem skills patch <id> --content-file <path>",
     "  agent-mem skills archive <id>",
+    "  agent-mem import legacy --from <db> [--project <key>] [--dry-run]",
     "  agent-mem init [--home <dir>]",
     "",
     "Options:",
@@ -281,6 +283,23 @@ async function run(runtime: CliRuntime, argv: readonly string[]): Promise<number
         refresh: true,
       });
       print(snapshot.renderedText);
+      return 0;
+    }
+    case "import": {
+      if (subcommand !== "legacy") {
+        throw new Error("Usage: agent-mem import legacy --from <db> [--dry-run]");
+      }
+      const from = flags.get("from");
+      if (from === undefined) {
+        throw new Error("Usage: agent-mem import legacy --from <db> [--dry-run]");
+      }
+      print(
+        await importLegacyDecisions(runtime.decisions, {
+          from: expandHome(from),
+          projectKey,
+          dryRun: flags.get("dry-run") === "true",
+        }),
+      );
       return 0;
     }
     case "memory": {

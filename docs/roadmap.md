@@ -9,9 +9,9 @@ This is a delivery sequence, not a promise of dates.
   idle review, external skill indexing, model-assisted review, review-driven
   managed skill proposals, compaction digests, and fork snapshot inheritance
   are in place.
-- Phase 5 is in progress: the generic CLI adapter now supports status, context,
-  memory, proposal approval, and managed-skill administration. No legacy
-  database importer or second host adapter exists yet.
+- Phase 5 is in progress: the generic CLI adapter supports status, context,
+  memory, proposal approval, managed-skill administration, and an idempotent
+  importer for legacy decision databases. A second host adapter is still open.
 
 ## Phase 0 — Fresh foundation
 
@@ -57,5 +57,6 @@ This is a delivery sequence, not a promise of dates.
 - Generic CLI adapter.
 - Additional host adapters.
 - RPC/UI surfaces for proposal review.
-- Import from legacy decision databases.
+- Import from legacy decision databases — implemented as
+  `agent-mem import legacy --from <db>`.
 - Optional external user-model providers.

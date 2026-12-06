@@ -5,7 +5,9 @@ import type { MemoryEntry, MemoryRevision, MemoryScope } from "../domain/memory.
 import type { LearningProposal, ProposalStatus } from "../domain/proposal.js";
 import type { Skill, SkillRevision } from "../domain/skill.js";
 
-export type NewDecision = Omit<Decision, "id" | "timestamp" | "archived">;
+export type NewDecision = Omit<Decision, "id" | "timestamp" | "archived"> & {
+  readonly timestamp?: string;
+};
 
 export interface DecisionSearchInput {
   readonly sessionId: string;
@@ -19,6 +21,7 @@ export interface DecisionSearchInput {
 export interface DecisionStore {
   append(input: NewDecision): Promise<Decision>;
   getById(id: string): Promise<Decision | undefined>;
+  findByIdempotencyKey(key: string): Promise<Decision | undefined>;
   search(input: DecisionSearchInput): Promise<readonly Decision[]>;
   listByType(
     sessionId: string,
