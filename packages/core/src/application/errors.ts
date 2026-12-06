@@ -1,4 +1,4 @@
-export type AgentMemErrorCode =
+export type CairnErrorCode =
   | "validation"
   | "privacy_blocked"
   | "budget_exceeded"
@@ -7,25 +7,25 @@ export type AgentMemErrorCode =
   | "locked"
   | "unsupported";
 
-export class AgentMemError extends Error {
+export class CairnError extends Error {
   constructor(
-    readonly code: AgentMemErrorCode,
+    readonly code: CairnErrorCode,
     message: string,
     readonly details: Readonly<Record<string, unknown>> = {},
   ) {
     super(message);
-    this.name = "AgentMemError";
+    this.name = "CairnError";
   }
 }
 
-export class ValidationError extends AgentMemError {
+export class ValidationError extends CairnError {
   constructor(message: string, details: Readonly<Record<string, unknown>> = {}) {
     super("validation", message, details);
     this.name = "ValidationError";
   }
 }
 
-export class PrivacyBlockedError extends AgentMemError {
+export class PrivacyBlockedError extends CairnError {
   constructor(reasons: readonly string[]) {
     super("privacy_blocked", `Content is blocked by privacy policy: ${reasons.join(", ")}`, {
       reasons,
@@ -34,7 +34,7 @@ export class PrivacyBlockedError extends AgentMemError {
   }
 }
 
-export class BudgetExceededError extends AgentMemError {
+export class BudgetExceededError extends CairnError {
   constructor(
     readonly scope: string,
     readonly used: number,
@@ -50,21 +50,21 @@ export class BudgetExceededError extends AgentMemError {
   }
 }
 
-export class NotFoundError extends AgentMemError {
+export class NotFoundError extends CairnError {
   constructor(entity: string, id: string) {
     super("not_found", `${entity} not found: ${id}`, { entity, id });
     this.name = "NotFoundError";
   }
 }
 
-export class ConflictError extends AgentMemError {
+export class ConflictError extends CairnError {
   constructor(message: string, details: Readonly<Record<string, unknown>> = {}) {
     super("conflict", message, details);
     this.name = "ConflictError";
   }
 }
 
-export class LockedError extends AgentMemError {
+export class LockedError extends CairnError {
   constructor(scopeKey: string, path: string, owner: string) {
     super("locked", `Path is locked by ${owner}: ${scopeKey}/${path}`, {
       scopeKey,

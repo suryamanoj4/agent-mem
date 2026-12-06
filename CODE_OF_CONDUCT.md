@@ -2,7 +2,7 @@
 
 ## Our commitment
 
-We want `agent-mem` to be a welcoming project for everyone, regardless of
+We want `cairn` to be a welcoming project for everyone, regardless of
 experience level, background, identity, or affiliation.
 
 ## Expected behavior

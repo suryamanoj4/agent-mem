@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
-  type AgentMemConfig,
+  type CairnConfig,
   CORE_PACKAGE_NAME,
   ContextAssembler,
   DecisionService,
@@ -15,18 +15,14 @@ import {
   type ProposalStatus,
   resolveConfig,
   SkillService,
-} from "@agent-mem/core";
-import { createPrivacyFilter } from "@agent-mem/core/privacy";
-import { FileSkillProjection } from "@agent-mem/core/skills";
-import {
-  createSqliteStores,
-  openSqliteDatabase,
-  type SqliteDatabase,
-} from "@agent-mem/core/sqlite";
+} from "@cairn/core";
+import { createPrivacyFilter } from "@cairn/core/privacy";
+import { FileSkillProjection } from "@cairn/core/skills";
+import { createSqliteStores, openSqliteDatabase, type SqliteDatabase } from "@cairn/core/sqlite";
 import { importLegacyDecisions } from "./legacy-import.js";
 import { setupOpenCode } from "./setup.js";
 
-export const CLI_ADAPTER_NAME = "@agent-mem/cli";
+export const CLI_ADAPTER_NAME = "@cairn/cli";
 const CLI_VERSION = "0.1.0";
 
 const MEMORY_SCOPES: readonly MemoryScope[] = ["user", "agent", "project", "workstream"];
@@ -41,47 +37,47 @@ const PROPOSAL_STATUSES = [
 
 export function helpText(): string {
   return [
-    "agent-mem",
+    "cairn",
     "",
     "Usage:",
-    "  agent-mem status [--home <dir>] [--project <key>]",
-    "  agent-mem context [--home <dir>] [--project <key>] [--workstream <id>]",
-    "  agent-mem memory list [--scope <scope>] [--project <key>]",
-    "  agent-mem memory search <query> [--scope <scope>] [--project <key>]",
-    "  agent-mem memory prefer <text>",
-    "  agent-mem memory remember <text> [--scope <scope>] [--kind <kind>] [--project <key>]",
-    "  agent-mem memory forget <id>",
-    "  agent-mem proposals list [--status <status>]",
-    "  agent-mem proposals approve <id>",
-    "  agent-mem proposals reject <id>",
-    "  agent-mem skills list [--scope <scope>] [--project <key>]",
-    "  agent-mem skills lint --content-file <path>",
-    "  agent-mem skills create <name> <description> --content-file <path> [--scope <scope>]",
-    "  agent-mem skills patch <id> --content-file <path>",
-    "  agent-mem skills archive <id>",
-    "  agent-mem skills overlay <id>",
-    "  agent-mem skills learn <id> --content-file <path> [--evidence <text>]",
-    "  agent-mem skills edit <id> --operation <add|replace|remove> [--old-text <text>] [--content-file <path>]",
-    "  agent-mem skills consolidate <id> [--force]",
-    "  agent-mem skills cleanup [ids...] [--older-than-days <n>] [--scope <scope>] [--apply]",
-    "  agent-mem import legacy --from <db> [--project <key>] [--dry-run]",
-    "  agent-mem setup opencode [--scope global|project] [--local-plugin <dir>]",
-    "  agent-mem setup opencode [--package <spec>] [--skip-plugin] [--dry-run]",
-    "  agent-mem init [--home <dir>]",
+    "  cairn status [--home <dir>] [--project <key>]",
+    "  cairn context [--home <dir>] [--project <key>] [--workstream <id>]",
+    "  cairn memory list [--scope <scope>] [--project <key>]",
+    "  cairn memory search <query> [--scope <scope>] [--project <key>]",
+    "  cairn memory prefer <text>",
+    "  cairn memory remember <text> [--scope <scope>] [--kind <kind>] [--project <key>]",
+    "  cairn memory forget <id>",
+    "  cairn proposals list [--status <status>]",
+    "  cairn proposals approve <id>",
+    "  cairn proposals reject <id>",
+    "  cairn skills list [--scope <scope>] [--project <key>]",
+    "  cairn skills lint --content-file <path>",
+    "  cairn skills create <name> <description> --content-file <path> [--scope <scope>]",
+    "  cairn skills patch <id> --content-file <path>",
+    "  cairn skills archive <id>",
+    "  cairn skills overlay <id>",
+    "  cairn skills learn <id> --content-file <path> [--evidence <text>]",
+    "  cairn skills edit <id> --operation <add|replace|remove> [--old-text <text>] [--content-file <path>]",
+    "  cairn skills consolidate <id> [--force]",
+    "  cairn skills cleanup [ids...] [--older-than-days <n>] [--scope <scope>] [--apply]",
+    "  cairn import legacy --from <db> [--project <key>] [--dry-run]",
+    "  cairn setup opencode [--scope global|project] [--local-plugin <dir>]",
+    "  cairn setup opencode [--package <spec>] [--skip-plugin] [--dry-run]",
+    "  cairn init [--home <dir>]",
     "",
     "Options:",
-    "  --home <dir>       agent-mem home (default: $AGENT_MEM_HOME or ~/.agent-mem)",
-    "  --project <key>    project key (default: $AGENT_MEM_PROJECT or cwd)",
+    "  --home <dir>       cairn home (default: $CAIRN_HOME or ~/.cairn)",
+    "  --project <key>    project key (default: $CAIRN_PROJECT or cwd)",
     "  --workstream <id>  workstream/session id (default: project key)",
     "",
     "Setup options:",
     "  --scope <scope>        global or project for setup opencode",
     "  --local-plugin <dir>   register a built local plugin directory",
-    "  --package <spec>       npm package spec (default @agent-mem/opencode@latest)",
+    "  --package <spec>       npm package spec (default @cairn/opencode@latest)",
     "  --opencode-dir <dir>   OpenCode config directory",
     "  --project-dir <dir>    project root for project-scoped setup",
     "  --skip-plugin          create config/home without registering the plugin",
-    "  --force                replace an existing non-agent-mem plugin shim",
+    "  --force                replace an existing non-cairn plugin shim",
     "  --dry-run              print the plan without writing files",
     "",
     `Core: ${CORE_PACKAGE_NAME}`,
@@ -151,11 +147,11 @@ function scopeFlag(
 }
 
 function projectFlag(flags: ReadonlyMap<string, string>): string {
-  return flags.get("project") ?? process.env.AGENT_MEM_PROJECT ?? process.cwd();
+  return flags.get("project") ?? process.env.CAIRN_PROJECT ?? process.cwd();
 }
 
 function workstreamFlag(flags: ReadonlyMap<string, string>, projectKey: string): string {
-  return flags.get("workstream") ?? process.env.AGENT_MEM_WORKSTREAM ?? projectKey;
+  return flags.get("workstream") ?? process.env.CAIRN_WORKSTREAM ?? projectKey;
 }
 
 function skillSlug(name: string): string {
@@ -179,7 +175,7 @@ function readContentFile(flags: ReadonlyMap<string, string>): string {
 interface CliRuntime {
   readonly database: SqliteDatabase;
   readonly home: string;
-  readonly config: AgentMemConfig;
+  readonly config: CairnConfig;
   readonly memory: MemoryService;
   readonly decisions: DecisionService;
   readonly skills: SkillService;
@@ -189,11 +185,11 @@ interface CliRuntime {
   close(): void;
 }
 
-function readConfig(home: string): DeepPartial<AgentMemConfig> {
+function readConfig(home: string): DeepPartial<CairnConfig> {
   try {
     const parsed: unknown = JSON.parse(readFileSync(join(home, "config.json"), "utf8"));
     return parsed !== null && typeof parsed === "object"
-      ? (parsed as DeepPartial<AgentMemConfig>)
+      ? (parsed as DeepPartial<CairnConfig>)
       : {};
   } catch (error) {
     if (error instanceof Error && "code" in error && error.code === "ENOENT") {
@@ -204,10 +200,10 @@ function readConfig(home: string): DeepPartial<AgentMemConfig> {
 }
 
 async function openRuntime(flags: ReadonlyMap<string, string>): Promise<CliRuntime> {
-  const home = expandHome(flags.get("home") ?? process.env.AGENT_MEM_HOME ?? "~/.agent-mem");
+  const home = expandHome(flags.get("home") ?? process.env.CAIRN_HOME ?? "~/.cairn");
   mkdirSync(home, { recursive: true });
   const config = resolveConfig({ ...readConfig(home), home });
-  const database = await openSqliteDatabase(join(home, "agent-mem.db"));
+  const database = await openSqliteDatabase(join(home, "cairn.db"));
   const stores = createSqliteStores(database);
   const privacy = createPrivacyFilter({
     patterns: config.privacy.patterns,
@@ -238,7 +234,7 @@ async function openRuntime(flags: ReadonlyMap<string, string>): Promise<CliRunti
         archiveDir: join(home, "archive", "skills"),
         roots: [
           join(home, "skills"),
-          join(process.cwd(), ".agent-mem", "skills", "agent-mem"),
+          join(process.cwd(), ".cairn", "skills", "cairn"),
           join(home, "archive", "skills"),
         ],
       }),
@@ -290,7 +286,7 @@ async function run(runtime: CliRuntime, argv: readonly string[]): Promise<number
 
   switch (command) {
     case "init": {
-      print({ home: runtime.home, database: join(runtime.home, "agent-mem.db") });
+      print({ home: runtime.home, database: join(runtime.home, "cairn.db") });
       return 0;
     }
     case "status": {
@@ -323,11 +319,11 @@ async function run(runtime: CliRuntime, argv: readonly string[]): Promise<number
     }
     case "import": {
       if (subcommand !== "legacy") {
-        throw new Error("Usage: agent-mem import legacy --from <db> [--dry-run]");
+        throw new Error("Usage: cairn import legacy --from <db> [--dry-run]");
       }
       const from = flags.get("from");
       if (from === undefined) {
-        throw new Error("Usage: agent-mem import legacy --from <db> [--dry-run]");
+        throw new Error("Usage: cairn import legacy --from <db> [--dry-run]");
       }
       print(
         await importLegacyDecisions(runtime.decisions, {
@@ -352,14 +348,14 @@ async function run(runtime: CliRuntime, argv: readonly string[]): Promise<number
       }
       if (subcommand === "search") {
         if (text.length === 0) {
-          throw new Error("Usage: agent-mem memory search <query>");
+          throw new Error("Usage: cairn memory search <query>");
         }
         print(await runtime.memory.search(text, { projectKey }));
         return 0;
       }
       if (subcommand === "prefer") {
         if (text.length === 0) {
-          throw new Error("Usage: agent-mem memory prefer <text>");
+          throw new Error("Usage: cairn memory prefer <text>");
         }
         print(
           await runtime.memory.remember({
@@ -373,7 +369,7 @@ async function run(runtime: CliRuntime, argv: readonly string[]): Promise<number
       }
       if (subcommand === "remember") {
         if (text.length === 0) {
-          throw new Error("Usage: agent-mem memory remember <text>");
+          throw new Error("Usage: cairn memory remember <text>");
         }
         const scope = scopeFlag(flags);
         const kindValue = flags.get("kind") ?? "fact";
@@ -395,7 +391,7 @@ async function run(runtime: CliRuntime, argv: readonly string[]): Promise<number
       if (subcommand === "forget") {
         const id = rest[0];
         if (id === undefined) {
-          throw new Error("Usage: agent-mem memory forget <id>");
+          throw new Error("Usage: cairn memory forget <id>");
         }
         await runtime.memory.archive(id);
         print({ archived: id });
@@ -417,7 +413,7 @@ async function run(runtime: CliRuntime, argv: readonly string[]): Promise<number
       }
       const id = rest[0];
       if (id === undefined) {
-        throw new Error("Usage: agent-mem proposals approve|reject <id>");
+        throw new Error("Usage: cairn proposals approve|reject <id>");
       }
       if (subcommand === "approve") {
         print(await applyProposal(runtime, id));
@@ -454,9 +450,7 @@ async function run(runtime: CliRuntime, argv: readonly string[]): Promise<number
         const name = rest[0];
         const description = rest.slice(1).join(" ").trim();
         if (name === undefined || description.length === 0) {
-          throw new Error(
-            "Usage: agent-mem skills create <name> <description> --content-file <path>",
-          );
+          throw new Error("Usage: cairn skills create <name> <description> --content-file <path>");
         }
         const requestedScope = flags.get("scope") ?? "global";
         if (requestedScope !== "global" && requestedScope !== "project") {
@@ -466,7 +460,7 @@ async function run(runtime: CliRuntime, argv: readonly string[]): Promise<number
         const path =
           requestedScope === "global"
             ? join(runtime.home, "skills", slug, "SKILL.md")
-            : join(process.cwd(), ".agent-mem", "skills", "agent-mem", slug, "SKILL.md");
+            : join(process.cwd(), ".cairn", "skills", "cairn", slug, "SKILL.md");
         print(
           await runtime.skills.proposeCreate({
             scope: requestedScope,
@@ -483,7 +477,7 @@ async function run(runtime: CliRuntime, argv: readonly string[]): Promise<number
       if (subcommand === "patch") {
         const id = rest[0];
         if (id === undefined) {
-          throw new Error("Usage: agent-mem skills patch <id> --content-file <path>");
+          throw new Error("Usage: cairn skills patch <id> --content-file <path>");
         }
         print(
           await runtime.skills.proposePatch({
@@ -497,7 +491,7 @@ async function run(runtime: CliRuntime, argv: readonly string[]): Promise<number
       if (subcommand === "archive") {
         const id = rest[0];
         if (id === undefined) {
-          throw new Error("Usage: agent-mem skills archive <id>");
+          throw new Error("Usage: cairn skills archive <id>");
         }
         print(await runtime.skills.proposeArchive({ skillId: id, source: "user" }));
         return 0;
@@ -505,7 +499,7 @@ async function run(runtime: CliRuntime, argv: readonly string[]): Promise<number
       if (subcommand === "overlay") {
         const id = rest[0];
         if (id === undefined) {
-          throw new Error("Usage: agent-mem skills overlay <id>");
+          throw new Error("Usage: cairn skills overlay <id>");
         }
         const [overlays, effectiveContent] = await Promise.all([
           runtime.skills.listOverlays(id),
@@ -518,7 +512,7 @@ async function run(runtime: CliRuntime, argv: readonly string[]): Promise<number
         const id = rest[0];
         if (id === undefined) {
           throw new Error(
-            "Usage: agent-mem skills learn <id> --content-file <path> [--evidence <text>]",
+            "Usage: cairn skills learn <id> --content-file <path> [--evidence <text>]",
           );
         }
         const evidence = flags.get("evidence");
@@ -536,7 +530,7 @@ async function run(runtime: CliRuntime, argv: readonly string[]): Promise<number
         const id = rest[0];
         if (id === undefined) {
           throw new Error(
-            "Usage: agent-mem skills edit <id> --operation <add|replace|remove> [--old-text <text>] [--content-file <path>]",
+            "Usage: cairn skills edit <id> --operation <add|replace|remove> [--old-text <text>] [--content-file <path>]",
           );
         }
         const operation = flags.get("operation");
@@ -559,7 +553,7 @@ async function run(runtime: CliRuntime, argv: readonly string[]): Promise<number
       if (subcommand === "consolidate") {
         const id = rest[0];
         if (id === undefined) {
-          throw new Error("Usage: agent-mem skills consolidate <id> [--force]");
+          throw new Error("Usage: cairn skills consolidate <id> [--force]");
         }
         print(
           await runtime.skills.proposeMerge({
@@ -604,7 +598,7 @@ async function runSetup(
   flags: ReadonlyMap<string, string>,
 ): Promise<number> {
   if (positional[1] !== "opencode") {
-    throw new Error("Usage: agent-mem setup opencode [options]");
+    throw new Error("Usage: cairn setup opencode [options]");
   }
   const scopeValue = flags.get("scope") ?? "global";
   if (scopeValue !== "global" && scopeValue !== "project") {
@@ -618,7 +612,7 @@ async function runSetup(
     throw new Error("Use either --local-plugin or --package, not both.");
   }
   const setup = await setupOpenCode({
-    home: flags.get("home") ?? process.env.AGENT_MEM_HOME ?? "~/.agent-mem",
+    home: flags.get("home") ?? process.env.CAIRN_HOME ?? "~/.cairn",
     ...(opencodeDir === undefined ? {} : { opencodeDir }),
     ...(projectDir === undefined ? {} : { projectDir }),
     scope: scopeValue,
@@ -653,7 +647,7 @@ export async function main(argv: readonly string[]): Promise<number> {
     return await run(runtime, argv);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    process.stderr.write(`agent-mem: ${message}\n`);
+    process.stderr.write(`cairn: ${message}\n`);
     return 1;
   } finally {
     runtime?.close();

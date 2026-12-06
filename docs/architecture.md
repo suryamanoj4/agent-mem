@@ -47,7 +47,7 @@ Rendering precedence:
 2. Project instructions already in the host prompt.
 3. User memory.
 4. Project memory.
-5. Global agent memory.
+5. Global Cairn memory.
 6. Workstream decisions.
 7. On-demand search results.
 
@@ -82,7 +82,7 @@ The context hook renders a bounded, trust-labeled snapshot:
 
 1. User profile.
 2. Project memory.
-3. Global agent memory.
+3. Global Cairn memory.
 4. Workstream decisions.
 5. Active locks.
 6. Small usage/proposal note.
@@ -119,11 +119,11 @@ agent's mid-session write from destabilizing the prompt.
 Memory is data, not instructions. The snapshot is wrapped and labeled:
 
 ```xml
-<agent_memory version="42" trust="mixed">
+<cairn_memory version="42" trust="mixed">
   <user_profile trust="user">...</user_profile>
   <project_memory trust="approved">...</project_memory>
   <workstream_decisions trust="untrusted">...</workstream_decisions>
-</agent_memory>
+</cairn_memory>
 ```
 
 Delimiters are escaped or nonce-protected, control characters are stripped, and
@@ -254,13 +254,13 @@ Cleanup is a separate explicit operation:
 - Active, locked, and failed/partial cleanup targets are never silently removed;
   missing files are tolerated.
 
-The CLI exposes `agent-mem skills cleanup`, the OpenCode adapter exposes
-`agent_mem_skill_cleanup` and `/skill-cleanup`, and the core service exposes the
+The CLI exposes `cairn skills cleanup`, the OpenCode adapter exposes
+`cairn_skill_cleanup` and `/skill-cleanup`, and the core service exposes the
 same operation for other hosts.
 
 ## Project instruction files
 
-`AGENTS.md` and equivalent files are human/project-owned. `agent-mem` does not
+`AGENTS.md` and equivalent files are human/project-owned. `cairn` does not
 write them by default.
 
 - User preferences go to user memory.
@@ -278,7 +278,7 @@ proposals, review runs, snapshots, locks, and audit records.
 Markdown is a projection/runtime artifact:
 
 - `USER.md` — optional user-profile projection.
-- `MEMORY.md` — optional agent-memory projection.
+- `MEMORY.md` — optional cairn projection.
 - `SKILL.md` — required runtime artifact for host skill discovery.
 
 SQLite settings:

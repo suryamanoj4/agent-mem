@@ -1,7 +1,7 @@
-import type { ReviewInput, SkillProjection } from "@agent-mem/core";
-import { ProposalService, resolveConfig, SkillService } from "@agent-mem/core";
-import { createPrivacyFilter } from "@agent-mem/core/privacy";
-import { createSqliteStores, openSqliteDatabase } from "@agent-mem/core/sqlite";
+import type { ReviewInput, SkillProjection } from "@cairn/core";
+import { ProposalService, resolveConfig, SkillService } from "@cairn/core";
+import { createPrivacyFilter } from "@cairn/core/privacy";
+import { createSqliteStores, openSqliteDatabase } from "@cairn/core/sqlite";
 import { describe, expect, it } from "vitest";
 import { createOpenCodeReviewExecutor, type ManagedSkillTarget } from "./review-executor.js";
 import type { OpenCodeContext } from "./types.js";

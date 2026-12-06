@@ -1,11 +1,11 @@
-# agent-mem
+# Cairn
 
 Persistent, host-agnostic memory and learning for coding agents.
 
 > **Status: pre-1.0.** The core memory, skill, CLI, and OpenCode flows are
 > implemented and tested. Interfaces may still change before 1.0.
 
-`agent-mem` gives coding agents a durable memory layer that survives sessions,
+Cairn gives coding agents a durable memory layer that survives sessions,
 context compaction, and agent handoffs. It is designed around small curated
 memory, explicit approvals, and reversible learning rather than silently
 rewriting an agent's instructions.
@@ -72,19 +72,19 @@ optional compatibility adapter if a target harness needs one.
 ### One command from source
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/suryamanoj4/agent-mem/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/suryamanoj4/cairn/main/install.sh | bash
 ```
 
 The installer:
 
-1. Clones the repository to `~/.local/share/agent-mem` (override with
-   `AGENT_MEM_SRC`).
+1. Clones the repository to `~/.local/share/cairn` (override with
+   `CAIRN_SRC`).
 2. Installs dependencies and builds the workspace.
-3. Adds a launcher at `~/.local/bin/agent-mem` (override with
-   `AGENT_MEM_BIN_DIR`).
-4. Creates `~/.agent-mem/config.json` and the SQLite database on first use.
+3. Adds a launcher at `~/.local/bin/cairn` (override with
+   `CAIRN_BIN_DIR`).
+4. Creates `~/.cairn/config.json` and the SQLite database on first use.
 5. Registers the OpenCode plugin through a local shim at
-   `~/.config/opencode/plugins/agent-mem.ts`.
+   `~/.config/opencode/plugins/cairn.ts`.
 
 If `~/.local/bin` is not on your `PATH`, the installer prints the export line to
 add to your shell profile. Then start a new OpenCode session.
@@ -94,16 +94,16 @@ add to your shell profile. Then start a new OpenCode session.
 Once the packages are published:
 
 ```sh
-npm install -g @agent-mem/cli
-agent-mem setup opencode
+npm install -g @cairn/cli
+cairn setup opencode
 ```
 
-`agent-mem setup opencode` registers the OpenCode plugin and initializes the
-agent-mem home. To install the plugin separately:
+`cairn setup opencode` registers the OpenCode plugin and initializes the
+cairn home. To install the plugin separately:
 
 ```sh
-opencode plugin add @agent-mem/opencode@latest
-agent-mem setup opencode --skip-plugin
+opencode plugin add @cairn/opencode@latest
+cairn setup opencode --skip-plugin
 ```
 
 For a local checkout:
@@ -111,21 +111,21 @@ For a local checkout:
 ```sh
 ./install.sh
 # or
-agent-mem setup opencode --local-plugin "$PWD/packages/adapter-opencode"
+cairn setup opencode --local-plugin "$PWD/packages/adapter-opencode"
 ```
 
 ### Setup options
 
 ```text
-agent-mem setup opencode [options]
+cairn setup opencode [options]
 
 --scope global|project   Where to register the plugin (default: global)
 --local-plugin <dir>     Register a built local plugin directory
---package <spec>         npm package spec (default: @agent-mem/opencode@latest)
+--package <spec>         npm package spec (default: @cairn/opencode@latest)
 --opencode-dir <dir>     OpenCode config dir (default: ~/.config/opencode)
 --project-dir <dir>      Project root for project-scoped setup
 --skip-plugin            Only create config/home, do not register the plugin
---force                  Replace an existing non-agent-mem plugin shim
+--force                  Replace an existing non-cairn plugin shim
 --dry-run                Print the plan without writing files
 ```
 
@@ -133,38 +133,38 @@ Verify after setup:
 
 ```text
 /memory                  # in an OpenCode session
-agent_mem_status         # tool call
-agent-mem status         # shell
+cairn_status         # tool call
+cairn status         # shell
 ```
 
 ## OpenCode adapter
 
 The OpenCode V2 plugin is loaded from `packages/adapter-opencode` and exposes
-tools under the `agent_mem` namespace.
+tools under the `cairn` namespace.
 
 ### Tools
 
-| Tool                          | Purpose                                             |
-| ----------------------------- | --------------------------------------------------- |
-| `agent_mem_remember`          | Propose or apply a memory entry                     |
-| `agent_mem_search`            | Search memory in the current project/workstream     |
-| `agent_mem_context`           | Return the active snapshot or refresh it            |
-| `agent_mem_decision_record`   | Record a workstream decision                        |
-| `agent_mem_decision_search`   | Search decisions in the workstream                  |
-| `agent_mem_lock`              | Acquire a file lock                                 |
-| `agent_mem_unlock`            | Release a file lock                                 |
-| `agent_mem_lock_status`       | Inspect active locks                                |
-| `agent_mem_skill_list`        | List managed skills visible here                    |
-| `agent_mem_skill_create`      | Propose a new managed skill                         |
-| `agent_mem_skill_patch`       | Propose a new approved base revision                |
-| `agent_mem_skill_archive`     | Archive a managed skill                             |
-| `agent_mem_skill_learn`       | Append a bounded live overlay                       |
-| `agent_mem_skill_edit`        | Add, replace, or remove overlay text                |
-| `agent_mem_skill_overlay`     | Show active and historical overlays                 |
-| `agent_mem_skill_consolidate` | Propose promoting overlay into the base             |
-| `agent_mem_skill_cleanup`     | Preview or purge archived skills                    |
-| `agent_mem_proposal_list`     | List proposals visible to this project              |
-| `agent_mem_status`            | Show memory, proposal, snapshot, and project status |
+| Tool                      | Purpose                                             |
+| ------------------------- | --------------------------------------------------- |
+| `cairn_remember`          | Propose or apply a memory entry                     |
+| `cairn_search`            | Search memory in the current project/workstream     |
+| `cairn_context`           | Return the active snapshot or refresh it            |
+| `cairn_decision_record`   | Record a workstream decision                        |
+| `cairn_decision_search`   | Search decisions in the workstream                  |
+| `cairn_lock`              | Acquire a file lock                                 |
+| `cairn_unlock`            | Release a file lock                                 |
+| `cairn_lock_status`       | Inspect active locks                                |
+| `cairn_skill_list`        | List managed skills visible here                    |
+| `cairn_skill_create`      | Propose a new managed skill                         |
+| `cairn_skill_patch`       | Propose a new approved base revision                |
+| `cairn_skill_archive`     | Archive a managed skill                             |
+| `cairn_skill_learn`       | Append a bounded live overlay                       |
+| `cairn_skill_edit`        | Add, replace, or remove overlay text                |
+| `cairn_skill_overlay`     | Show active and historical overlays                 |
+| `cairn_skill_consolidate` | Propose promoting overlay into the base             |
+| `cairn_skill_cleanup`     | Preview or purge archived skills                    |
+| `cairn_proposal_list`     | List proposals visible to this project              |
+| `cairn_status`            | Show memory, proposal, snapshot, and project status |
 
 ### Commands
 
@@ -224,14 +224,14 @@ labels and XML-escaped before entering the system prompt.
 Each host session receives a bounded snapshot containing:
 
 1. Global user memory.
-2. Global agent memory.
+2. Global Cairn memory.
 3. Current project memory.
 4. Current workstream memory and recent decisions.
 5. Active locks.
 6. Managed and external skill metadata.
 
 Snapshots are **frozen by default**. A session keeps the same snapshot until
-`/memory-refresh` or `agent_mem_context({ refresh: true })` is called. This keeps
+`/memory-refresh` or `cairn_context({ refresh: true })` is called. This keeps
 the prompt prefix stable and avoids silent behavior changes mid-session.
 
 Compaction receives a memory digest so durable facts survive context reduction.
@@ -245,17 +245,17 @@ Managed skills use three layers:
 1. **Base** — the approved `SKILL.md`. It is never rewritten by learning.
 2. **Overlay** — a separate, bounded layer of unverified refinements. The host
    loads `base + overlay`; base frontmatter and identity stay unchanged.
-3. **Consolidation** — once the overlay has enough evidence and age, agent-mem
+3. **Consolidation** — once the overlay has enough evidence and age, cairn
    creates a `skill_merge` proposal. Approval writes a new base version and
    marks the overlay `merged`.
 
-Use `agent_mem_skill_learn` or `/skill-learn <id> <guidance>` to add a learned
-refinement. `agent_mem_skill_edit` applies a bounded `add`, `replace`, or
+Use `cairn_skill_learn` or `/skill-learn <id> <guidance>` to add a learned
+refinement. `cairn_skill_edit` applies a bounded `add`, `replace`, or
 `remove` using a unique `oldText`, so stale overlay guidance can be corrected
 without touching the approved base.
 
-`agent_mem_skill_overlay` or `/skill-overlay <id>` shows the layers.
-`agent_mem_skill_consolidate` or `/skill-consolidate <id>` stages a merge.
+`cairn_skill_overlay` or `/skill-overlay <id>` shows the layers.
+`cairn_skill_consolidate` or `/skill-consolidate <id>` stages a merge.
 Consolidation is approval-gated by default; even a forced merge remains pending.
 
 Archived managed skills can be cleaned up explicitly. The cleanup tools preview
@@ -273,11 +273,11 @@ Skill defaults:
 - overlays cannot contain frontmatter, skill identity, or overlay markers.
 
 Existing global `SKILL.md` skills are discovered as **external and read-only**.
-`agent-mem` only writes to its managed skill namespace, normally:
+`cairn` only writes to its managed skill namespace, normally:
 
 ```text
-~/.config/opencode/skills/agent-mem/<slug>/SKILL.md
-<project>/.opencode/skills/agent-mem/<slug>/SKILL.md
+~/.config/opencode/skills/cairn/<slug>/SKILL.md
+<project>/.opencode/skills/cairn/<slug>/SKILL.md
 ```
 
 ## Locks
@@ -309,7 +309,7 @@ numeric ID do not overwrite one another.
 
 ## Privacy and safety
 
-`agent-mem` applies privacy filtering before durable writes and before context or
+`cairn` applies privacy filtering before durable writes and before context or
 review egress:
 
 - `.mcpignore`-style literal and glob patterns;
@@ -330,7 +330,7 @@ Additional protections:
 - Approval proposals are re-fetched and validated rather than trusting the
   caller's object.
 - Failed applies return proposals to `pending` so they can be retried.
-- `agent-mem` does not silently edit `AGENTS.md` or other human-owned project
+- `cairn` does not silently edit `AGENTS.md` or other human-owned project
   instruction files.
 
 Privacy filtering is best-effort. It is not a formal DLP system and should not be
@@ -338,8 +338,8 @@ treated as a guarantee against all secret formats.
 
 ## Configuration
 
-The CLI and OpenCode plugin share `~/.agent-mem/config.json` (override with
-`--home` or `AGENT_MEM_HOME`). Plugin options override file values.
+The CLI and OpenCode plugin share `~/.cairn/config.json` (override with
+`--home` or `CAIRN_HOME`). Plugin options override file values.
 
 Full example:
 
@@ -396,32 +396,32 @@ Approval modes are `auto`, `always`, and `explicit`. Review modes are `off`,
 The CLI adapter shares the same SQLite store as the plugin:
 
 ```sh
-agent-mem status
-agent-mem context
-agent-mem memory prefer "Prefer concise answers."
-agent-mem memory remember "Use npm workspaces." \
+cairn status
+cairn context
+cairn memory prefer "Prefer concise answers."
+cairn memory remember "Use npm workspaces." \
   --scope project --kind convention --project my-repo
-agent-mem memory list --scope workstream --workstream my-session
-agent-mem memory search "release" --scope project
-agent-mem proposals list
-agent-mem proposals approve <id>
-agent-mem proposals reject <id>
-agent-mem skills list
-agent-mem skills lint --content-file ./SKILL.md
-agent-mem skills create "Release check" "Verify release readiness." \
+cairn memory list --scope workstream --workstream my-session
+cairn memory search "release" --scope project
+cairn proposals list
+cairn proposals approve <id>
+cairn proposals reject <id>
+cairn skills list
+cairn skills lint --content-file ./SKILL.md
+cairn skills create "Release check" "Verify release readiness." \
   --content-file ./SKILL.md
-agent-mem skills learn <id> --content-file ./learned.md \
+cairn skills learn <id> --content-file ./learned.md \
   --evidence "release smoke test exposed a missing tarball check"
-agent-mem skills edit <id> --operation replace \
+cairn skills edit <id> --operation replace \
   --old-text "old guidance" --content-file ./replacement.md
-agent-mem skills overlay <id>
-agent-mem skills consolidate <id>
-agent-mem skills cleanup --older-than-days 30
-agent-mem skills cleanup --older-than-days 30 --apply
-agent-mem import legacy --from ~/.config/agent-broker/decisions.db --dry-run
+cairn skills overlay <id>
+cairn skills consolidate <id>
+cairn skills cleanup --older-than-days 30
+cairn skills cleanup --older-than-days 30 --apply
+cairn import legacy --from ~/.config/agent-broker/decisions.db --dry-run
 ```
 
-Use `--home` or `AGENT_MEM_HOME` to point the CLI at a different agent-mem home.
+Use `--home` or `CAIRN_HOME` to point the CLI at a different cairn home.
 The legacy importer skips archived rows, preserves timestamps, and uses a
 source-scoped idempotency key so repeated imports are safe.
 
@@ -457,7 +457,7 @@ npm run pack:all      # writes tarballs to dist-packages/
 npm run publish:all   # publishes core, then opencode, then cli
 ```
 
-`@agent-mem/opencode` depends on the exact `@agent-mem/core` version, so publish
+`@cairn/opencode` depends on the exact `@cairn/core` version, so publish
 core first. `publish:all` does that order for you.
 
 ## Known limitations

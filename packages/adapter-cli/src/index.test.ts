@@ -8,7 +8,7 @@ import { main } from "./index.js";
 let home: string;
 
 beforeEach(async () => {
-  home = await mkdtemp(join(tmpdir(), "agent-mem-cli-"));
+  home = await mkdtemp(join(tmpdir(), "cairn-cli-"));
 });
 
 afterEach(async () => {
@@ -284,7 +284,7 @@ describe("CLI adapter", () => {
     expect(applied.code).toBe(0);
     expect(parseJson<{ removed: readonly string[] }>(applied.stdout).removed).toContain(skill.id);
 
-    const database = new DatabaseSync(join(home, "agent-mem.db"));
+    const database = new DatabaseSync(join(home, "cairn.db"));
     const row = database
       .prepare("SELECT count(*) AS count FROM skills WHERE id = ?")
       .get(skill.id) as { count: number };
@@ -348,7 +348,7 @@ describe("CLI adapter", () => {
       rejected: 0,
     });
 
-    const current = new DatabaseSync(join(home, "agent-mem.db"));
+    const current = new DatabaseSync(join(home, "cairn.db"));
     const rows = current
       .prepare(
         "SELECT summary, project_key, idempotency_key, timestamp, source FROM decisions ORDER BY timestamp",
@@ -406,10 +406,10 @@ describe("CLI adapter", () => {
       parseJson<{ plugin: { mode: string; shim: string } }>(result.stdout).plugin,
     ).toMatchObject({
       mode: "local",
-      shim: join(opencodeDir, "plugins", "agent-mem.ts"),
+      shim: join(opencodeDir, "plugins", "cairn.ts"),
     });
     expect(await readFile(join(home, "config.json"), "utf8")).toContain('"review"');
-    expect(await readFile(join(opencodeDir, "plugins", "agent-mem.ts"), "utf8")).toContain(
+    expect(await readFile(join(opencodeDir, "plugins", "cairn.ts"), "utf8")).toContain(
       join(pluginDir, "dist", "index.js"),
     );
   });

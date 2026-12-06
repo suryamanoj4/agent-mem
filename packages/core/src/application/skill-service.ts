@@ -1,5 +1,5 @@
 import { basename, isAbsolute, resolve } from "node:path";
-import type { AgentMemConfig } from "../config.js";
+import type { CairnConfig } from "../config.js";
 import type { LearningProposal, ProposalSource, ProposalStatus } from "../domain/proposal.js";
 import type { Skill, SkillOverlay, SkillScope, SkillSource } from "../domain/skill.js";
 import type { PrivacyPolicy } from "../ports/privacy.js";
@@ -133,11 +133,11 @@ export interface SkillServiceDeps {
   readonly privacy: PrivacyPolicy;
   readonly clock: Clock;
   readonly ids: IdGenerator;
-  readonly config: AgentMemConfig;
+  readonly config: CairnConfig;
 }
 
 /**
- * Manages agent-mem-owned skills.
+ * Manages cairn-owned skills.
  *
  * External skills are intentionally outside this service. A host adapter may
  * index them for context, but only managed skills can be created or patched
@@ -948,8 +948,8 @@ export class SkillService {
         "Skill overlays cannot contain frontmatter; skill identity stays in the base skill.",
       );
     }
-    if (trimmed.includes("<!-- agent-mem:overlay:")) {
-      throw new ValidationError("Skill overlays cannot contain agent-mem overlay markers.");
+    if (trimmed.includes("<!-- cairn:overlay:")) {
+      throw new ValidationError("Skill overlays cannot contain cairn overlay markers.");
     }
     if (trimmed.length > this.deps.config.skills.overlayMaxChars) {
       throw new ValidationError(
@@ -1154,11 +1154,11 @@ export function composeEffectiveSkill(base: string, overlay: SkillOverlay): stri
   }
   return `${approved}
 
-<!-- agent-mem:overlay:start version=${overlay.version} trust=agent -->
+<!-- cairn:overlay:start version=${overlay.version} trust=agent -->
 ## Learned refinements (unverified)
 
 ${learned}
-<!-- agent-mem:overlay:end -->
+<!-- cairn:overlay:end -->
 `;
 }
 

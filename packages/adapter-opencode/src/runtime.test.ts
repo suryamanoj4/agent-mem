@@ -18,7 +18,7 @@ afterEach(() => {
 
 describe("opencode runtime", () => {
   it("creates a durable database and wires the core services", async () => {
-    directory = mkdtempSync(join(tmpdir(), "agent-mem-opencode-"));
+    directory = mkdtempSync(join(tmpdir(), "cairn-opencode-"));
     const globalSkillsDir = join(directory, "global-skills");
     runtime = await createOpenCodeRuntime({ dataDir: directory, globalSkillsDir });
 
@@ -36,11 +36,11 @@ describe("opencode runtime", () => {
     });
     expect(snapshot.renderedText).toContain("Prefer short answers.");
     expect(runtime.config.home).toBe(directory);
-    expect(runtime.skillsRoot).toBe(join(globalSkillsDir, "agent-mem"));
+    expect(runtime.skillsRoot).toBe(join(globalSkillsDir, "cairn"));
   });
 
   it("reads config.json and lets explicit plugin options override it", async () => {
-    directory = mkdtempSync(join(tmpdir(), "agent-mem-opencode-"));
+    directory = mkdtempSync(join(tmpdir(), "cairn-opencode-"));
     writeFileSync(
       join(directory, "config.json"),
       JSON.stringify({ skills: { overlay: "off" }, review: { mode: "auto" } }),

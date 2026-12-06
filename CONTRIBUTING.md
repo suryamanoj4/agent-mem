@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping build `agent-mem`.
+Thanks for helping build `cairn`.
 
 ## Development setup
 

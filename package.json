@@ -1,5 +1,5 @@
 {
-  "name": "agent-mem",
+  "name": "cairn",
   "version": "0.1.0",
   "private": true,
   "description": "Host-agnostic persistent memory and learning for coding agents.",
@@ -19,8 +19,8 @@
     "lint": "biome check .",
     "format": "biome format --write .",
     "check": "npm run typecheck && npm run lint && npm test",
-    "pack:all": "npm run build && rm -rf dist-packages && mkdir -p dist-packages && npm pack --workspace @agent-mem/core --pack-destination dist-packages && npm pack --workspace @agent-mem/opencode --pack-destination dist-packages && npm pack --workspace @agent-mem/cli --pack-destination dist-packages",
-    "publish:all": "npm run build && npm publish --workspace @agent-mem/core --access public && npm publish --workspace @agent-mem/opencode --access public && npm publish --workspace @agent-mem/cli --access public"
+    "pack:all": "npm run build && rm -rf dist-packages && mkdir -p dist-packages && npm pack --workspace @cairn/core --pack-destination dist-packages && npm pack --workspace @cairn/opencode --pack-destination dist-packages && npm pack --workspace @cairn/cli --pack-destination dist-packages",
+    "publish:all": "npm run build && npm publish --workspace @cairn/core --access public && npm publish --workspace @cairn/opencode --access public && npm publish --workspace @cairn/cli --access public"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",

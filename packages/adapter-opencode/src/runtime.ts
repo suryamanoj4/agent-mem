@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import {
-  type AgentMemConfig,
+  type CairnConfig,
   ContextAssembler,
   DecisionService,
   type DeepPartial,
@@ -14,34 +14,34 @@ import {
   type ReviewExecutor,
   resolveConfig,
   SkillService,
-} from "@agent-mem/core";
-import { createPrivacyFilter } from "@agent-mem/core/privacy";
-import { FileSkillProjection } from "@agent-mem/core/skills";
+} from "@cairn/core";
+import { createPrivacyFilter } from "@cairn/core/privacy";
+import { FileSkillProjection } from "@cairn/core/skills";
 import {
   createSqliteStores,
   openSqliteDatabase,
   type SqliteDatabase,
   type SqliteStores,
-} from "@agent-mem/core/sqlite";
+} from "@cairn/core/sqlite";
 
 export interface OpenCodeAdapterOptions {
   readonly dataDir?: string;
   readonly databasePath?: string;
   /**
    * Root directory OpenCode scans for global skills. Managed skills are written
-   * under `<globalSkillsDir>/agent-mem` so OpenCode can discover them. Defaults
+   * under `<globalSkillsDir>/cairn` so OpenCode can discover them. Defaults
    * to `$XDG_CONFIG_HOME/opencode/skills` (or `~/.config/opencode/skills`).
    */
   readonly globalSkillsDir?: string;
   readonly projectKey?: string;
   readonly workstream?: string;
-  readonly config?: DeepPartial<AgentMemConfig>;
+  readonly config?: DeepPartial<CairnConfig>;
 }
 
 export interface OpenCodeRuntime {
   readonly database: SqliteDatabase;
   readonly stores: SqliteStores;
-  readonly config: AgentMemConfig;
+  readonly config: CairnConfig;
   readonly home: string;
   readonly skillsRoot: string;
   readonly projectKey?: string;
@@ -61,7 +61,7 @@ export interface OpenCodeRuntimeDependencies {
   readonly projectRoot?: string;
 }
 
-function readFileConfig(home: string): DeepPartial<AgentMemConfig> {
+function readFileConfig(home: string): DeepPartial<CairnConfig> {
   const path = join(home, "config.json");
   if (!existsSync(path)) {
     return {};
@@ -69,7 +69,7 @@ function readFileConfig(home: string): DeepPartial<AgentMemConfig> {
   try {
     const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
     return typeof parsed === "object" && parsed !== null
-      ? (parsed as DeepPartial<AgentMemConfig>)
+      ? (parsed as DeepPartial<CairnConfig>)
       : {};
   } catch {
     return {};
@@ -88,17 +88,17 @@ export async function createOpenCodeRuntime(
   options: OpenCodeAdapterOptions = {},
   dependencies: OpenCodeRuntimeDependencies = {},
 ): Promise<OpenCodeRuntime> {
-  const home = expandHome(options.dataDir ?? options.config?.home ?? "~/.agent-mem");
+  const home = expandHome(options.dataDir ?? options.config?.home ?? "~/.cairn");
   const config = resolveConfig({
     ...readFileConfig(home),
     ...options.config,
     home,
   });
-  const databasePath = options.databasePath ?? join(home, "agent-mem.db");
+  const databasePath = options.databasePath ?? join(home, "cairn.db");
   const globalSkillsRoot =
     options.globalSkillsDir ??
     join(process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config"), "opencode", "skills");
-  const skillsRoot = join(expandHome(globalSkillsRoot), "agent-mem");
+  const skillsRoot = join(expandHome(globalSkillsRoot), "cairn");
   mkdirSync(dirname(databasePath), { recursive: true });
 
   const database = await openSqliteDatabase(databasePath);
@@ -114,8 +114,8 @@ export async function createOpenCodeRuntime(
   const managedRoots = [skillsRoot, archiveDir, join(home, "skills")];
   if (dependencies.projectRoot !== undefined) {
     managedRoots.push(
-      join(dependencies.projectRoot, ".opencode", "skills", "agent-mem"),
-      join(dependencies.projectRoot, ".agent-mem", "skills", "agent-mem"),
+      join(dependencies.projectRoot, ".opencode", "skills", "cairn"),
+      join(dependencies.projectRoot, ".cairn", "skills", "cairn"),
     );
   }
 

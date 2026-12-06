@@ -77,11 +77,11 @@ async function createHarness(
     readonly externalSkills?: readonly FakeHostSkill[];
   } = {},
 ): Promise<Harness> {
-  const root = mkdtempSync(join(tmpdir(), "agent-mem-e2e-"));
+  const root = mkdtempSync(join(tmpdir(), "cairn-e2e-"));
   const home = join(root, "home");
   const projectRoot = join(root, "project");
   const globalSkillsDir = join(root, "global-skills");
-  const databasePath = join(home, "agent-mem.db");
+  const databasePath = join(home, "cairn.db");
 
   const tools = new Map<string, RegisteredTool>();
   const commands = new Map<string, RegisteredCommand>();
@@ -614,7 +614,7 @@ describe("OpenCode plugin end to end", () => {
         | { status: string; path: string; archived_path: string | null }
         | undefined;
       expect(row?.status).toBe("archived");
-      expect(row?.path).toContain("global-skills/agent-mem/");
+      expect(row?.path).toContain("global-skills/cairn/");
       archivedPath = row?.archived_path ?? undefined;
     } finally {
       archivedDb.close();
@@ -730,7 +730,7 @@ describe("OpenCode plugin end to end", () => {
     const compaction = contextEvent("session-1");
     await runSessionHook(harness, "compaction", compaction);
     expect(compaction.system).toHaveLength(1);
-    expect(compaction.system[0]?.text).toContain("agent_memory_compaction");
+    expect(compaction.system[0]?.text).toContain("cairn_memory_compaction");
 
     await runSessionHook(harness, "fork", { sessionID: "session-child" });
     const childContext = await callTool<{ renderedText: string }>(
@@ -784,7 +784,7 @@ describe("OpenCode plugin end to end", () => {
     });
 
     expect(harness.generatedPrompts).toHaveLength(1);
-    expect(harness.generatedPrompts[0]).toContain("background reviewer for agent-mem");
+    expect(harness.generatedPrompts[0]).toContain("background reviewer for cairn");
   });
 
   it("lists only global and current-project skills", async () => {

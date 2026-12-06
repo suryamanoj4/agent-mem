@@ -1,4 +1,4 @@
-import type { AgentMemConfig } from "../config.js";
+import type { CairnConfig } from "../config.js";
 import type { ContextMode, ContextSnapshot } from "../domain/context.js";
 import type { Decision } from "../domain/decision.js";
 import type { MemoryEntry, MemoryScope } from "../domain/memory.js";
@@ -44,7 +44,7 @@ export interface ContextAssemblerDeps {
   readonly skills: SkillStore;
   readonly privacy: PrivacyPolicy;
   readonly clock: Clock;
-  readonly config: AgentMemConfig;
+  readonly config: CairnConfig;
 }
 
 interface Section {
@@ -59,7 +59,7 @@ const SECTION_PRIORITY = [
   "locks",
   "workstream_memory",
   "workstream_decisions",
-  "agent_memory",
+  "cairn_memory",
   "project_memory",
   "user_profile",
 ] as const;
@@ -114,7 +114,7 @@ export class ContextAssembler {
     );
     this.addMemorySection(
       sections,
-      "agent_memory",
+      "cairn_memory",
       "approved",
       agent,
       this.deps.config.memory.agent,
@@ -356,7 +356,7 @@ export class ContextAssembler {
           `<${section.tag} trust="${section.trust}">\n${section.body}\n</${section.tag}>`,
       )
       .join("\n");
-    return `<agent_memory version="${version}" trust="mixed">\n${body}\n</agent_memory>`;
+    return `<cairn_memory version="${version}" trust="mixed">\n${body}\n</cairn_memory>`;
   }
 }
 

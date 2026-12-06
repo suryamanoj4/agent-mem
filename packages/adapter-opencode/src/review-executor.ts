@@ -5,7 +5,7 @@ import type {
   ReviewExecutor,
   ReviewInput,
   ReviewResult,
-} from "@agent-mem/core";
+} from "@cairn/core";
 import type { OpenCodeContext } from "./types.js";
 
 const MEMORY_KINDS: readonly MemoryKind[] = [
@@ -81,7 +81,7 @@ export function createOpenCodeReviewExecutor(
 
 function buildPrompt(input: ReviewInput): string {
   return [
-    "You are the background reviewer for agent-mem, a persistent memory system.",
+    "You are the background reviewer for cairn, a persistent memory system.",
     "Review the session transcript and propose durable memory or managed-skill changes only when there is clear evidence.",
     "",
     "Memory rules:",
@@ -232,7 +232,7 @@ async function parseProposals(
       if (skillId === undefined || content.length > 2_000) {
         continue;
       }
-      if (/^---\r?\n/.test(content) || content.includes("<!-- agent-mem:overlay:")) {
+      if (/^---\r?\n/.test(content) || content.includes("<!-- cairn:overlay:")) {
         continue;
       }
       const target = await options.resolveManagedSkill?.(skillId);

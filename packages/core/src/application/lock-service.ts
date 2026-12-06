@@ -1,5 +1,5 @@
 import { posix } from "node:path";
-import type { AgentMemConfig } from "../config.js";
+import type { CairnConfig } from "../config.js";
 import type { LockMode, WorkspaceLock } from "../domain/lock.js";
 import type { LockStore } from "../ports/stores.js";
 import type { Clock } from "../ports/system.js";
@@ -21,7 +21,7 @@ export type AcquireLockResult =
 export interface LockServiceDeps {
   readonly store: LockStore;
   readonly clock: Clock;
-  readonly config: AgentMemConfig;
+  readonly config: CairnConfig;
 }
 
 export function normalizeLockPath(input: string): string {

@@ -1,7 +1,7 @@
 {
-  "name": "@agent-mem/opencode",
+  "name": "@cairn/opencode",
   "version": "0.1.0",
-  "description": "OpenCode plugin adapter for agent-mem.",
+  "description": "OpenCode plugin adapter for cairn.",
   "license": "MIT",
   "type": "module",
   "main": "./dist/index.js",
@@ -28,12 +28,12 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/suryamanoj4/agent-mem.git",
+    "url": "git+https://github.com/suryamanoj4/cairn.git",
     "directory": "packages/adapter-opencode"
   },
-  "homepage": "https://github.com/suryamanoj4/agent-mem#readme",
+  "homepage": "https://github.com/suryamanoj4/cairn#readme",
   "bugs": {
-    "url": "https://github.com/suryamanoj4/agent-mem/issues"
+    "url": "https://github.com/suryamanoj4/cairn/issues"
   },
   "engines": {
     "node": ">=22"
@@ -42,7 +42,7 @@
     "build": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@agent-mem/core": "0.1.0",
+    "@cairn/core": "0.1.0",
     "@opencode/plugin": "^2.4.5"
   }
 }

@@ -1,4 +1,4 @@
-import type { AgentMemConfig } from "../config.js";
+import type { CairnConfig } from "../config.js";
 import type { LearningProposal } from "../domain/proposal.js";
 import type { PrivacyPolicy } from "../ports/privacy.js";
 import type { ReviewExecutor } from "../ports/review.js";
@@ -26,7 +26,7 @@ export interface LearningReviewInput {
 }
 
 export interface LearningReviewResult {
-  readonly mode: AgentMemConfig["review"]["mode"];
+  readonly mode: CairnConfig["review"]["mode"];
   readonly signals: readonly LearningSignal[];
   readonly proposals: readonly LearningProposal[];
   readonly inputTokens: number;
@@ -36,7 +36,7 @@ export interface LearningReviewResult {
 export interface LearningServiceDeps {
   readonly proposals: ProposalStore;
   readonly clock: Clock;
-  readonly config: AgentMemConfig;
+  readonly config: CairnConfig;
   readonly privacy?: PrivacyPolicy;
   readonly executor?: ReviewExecutor;
 }

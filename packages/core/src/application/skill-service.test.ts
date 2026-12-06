@@ -93,7 +93,7 @@ describe("skill service", () => {
 
     const result = await skills.proposeCreate({
       scope: "global",
-      path: "/tmp/agent-mem/skills/release/SKILL.md",
+      path: "/tmp/cairn/skills/release/SKILL.md",
       name: "release",
       description: "Release the package safely.",
       content: "# Release\n\nRun the checks.",
@@ -116,7 +116,7 @@ describe("skill service", () => {
     expect(skill?.status).toBe("active");
     expect(skill?.managed).toBe(true);
     expect(skill?.version).toBe(1);
-    expect(projection.files.get("/tmp/agent-mem/skills/release/SKILL.md")).toBe(
+    expect(projection.files.get("/tmp/cairn/skills/release/SKILL.md")).toBe(
       "# Release\n\nRun the checks.",
     );
   });
@@ -125,7 +125,7 @@ describe("skill service", () => {
     const skills = makeSkills("auto");
     const created = await skills.proposeCreate({
       scope: "global",
-      path: "/tmp/agent-mem/skills/testing/SKILL.md",
+      path: "/tmp/cairn/skills/testing/SKILL.md",
       name: "testing",
       description: "Run the test suite.",
       content: "# Testing\n\nRun tests.",
@@ -160,7 +160,7 @@ describe("skill service", () => {
     const skills = makeSkills("auto");
     const created = await skills.proposeCreate({
       scope: "global",
-      path: "/tmp/agent-mem/skills/conflict/SKILL.md",
+      path: "/tmp/cairn/skills/conflict/SKILL.md",
       name: "conflict",
       description: "Test conflicts.",
       content: "# Conflict\n\nFirst.",
@@ -200,7 +200,7 @@ describe("skill service", () => {
     const skills = makeSkills("auto");
     const created = await skills.proposeCreate({
       scope: "global",
-      path: "/tmp/agent-mem/skills/archive/SKILL.md",
+      path: "/tmp/cairn/skills/archive/SKILL.md",
       name: "archive",
       description: "Archive this skill.",
       content: "# Archive\n\nKeep a copy.",
@@ -226,7 +226,7 @@ describe("skill service", () => {
     const skills = makeSkills("auto");
     const created = await skills.proposeCreate({
       scope: "global",
-      path: "/tmp/agent-mem/skills/cleanup/SKILL.md",
+      path: "/tmp/cairn/skills/cleanup/SKILL.md",
       name: "cleanup",
       description: "Remove stale archived skill.",
       content: "# Cleanup\n\nRemove this later.",
@@ -250,7 +250,7 @@ describe("skill service", () => {
 
     const active = await skills.proposeCreate({
       scope: "global",
-      path: "/tmp/agent-mem/skills/keep/SKILL.md",
+      path: "/tmp/cairn/skills/keep/SKILL.md",
       name: "keep",
       description: "Keep active skill.",
       content: "# Keep\n\nNever delete active skills.",
@@ -279,7 +279,7 @@ describe("skill service", () => {
     const proposals = new ProposalService({ store: stores.proposals, clock });
     const created = await skills.proposeCreate({
       scope: "global",
-      path: "/tmp/agent-mem/skills/layered/SKILL.md",
+      path: "/tmp/cairn/skills/layered/SKILL.md",
       name: "layered",
       description: "Test layered learning.",
       content:
@@ -362,7 +362,7 @@ describe("skill service", () => {
     const skills = makeSkills("auto");
     const created = await skills.proposeCreate({
       scope: "global",
-      path: "/tmp/agent-mem/skills/editable/SKILL.md",
+      path: "/tmp/cairn/skills/editable/SKILL.md",
       name: "editable",
       description: "Edit an overlay safely.",
       content: "---\nname: editable\n---\n\nBase procedure.",
@@ -423,7 +423,7 @@ describe("skill service", () => {
     const skills = makeSkills("auto");
     const created = await skills.proposeCreate({
       scope: "global",
-      path: "/tmp/agent-mem/skills/concurrent/SKILL.md",
+      path: "/tmp/cairn/skills/concurrent/SKILL.md",
       name: "concurrent",
       description: "Handle concurrent overlay edits.",
       content: "---\nname: concurrent\n---\n\nBase procedure.",
@@ -459,7 +459,7 @@ describe("skill service", () => {
     const creator = makeSkills("auto");
     const created = await creator.proposeCreate({
       scope: "global",
-      path: "/tmp/agent-mem/skills/budget/SKILL.md",
+      path: "/tmp/cairn/skills/budget/SKILL.md",
       name: "budget",
       description: "Gate an oversized overlay.",
       content: "---\nname: budget\n---\n\nBase procedure.",
@@ -530,7 +530,7 @@ describe("skill service", () => {
     const skills = makeSkills("auto");
     const created = await skills.proposeCreate({
       scope: "global",
-      path: "/tmp/agent-mem/skills/carry/SKILL.md",
+      path: "/tmp/cairn/skills/carry/SKILL.md",
       name: "carry",
       description: "Carry overlay through a base patch.",
       content: "# Carry\n\nBase.",
@@ -572,7 +572,7 @@ describe("skill service", () => {
     const proposals = new ProposalService({ store: stores.proposals, clock });
     const created = await skills.proposeCreate({
       scope: "global",
-      path: "/tmp/agent-mem/skills/reviewed-overlay/SKILL.md",
+      path: "/tmp/cairn/skills/reviewed-overlay/SKILL.md",
       name: "reviewed-overlay",
       description: "Apply a reviewed overlay.",
       content: "---\nname: reviewed-overlay\n---\n\nBase procedure.",

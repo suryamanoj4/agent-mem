@@ -38,7 +38,7 @@ describe("sqlite migrations", () => {
 
 describe("concurrent migration", () => {
   it("opens a fresh database safely from multiple connections", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "agent-mem-migrate-"));
+    const directory = await mkdtemp(join(tmpdir(), "cairn-migrate-"));
     const path = join(directory, "concurrent.db");
     const connections = await Promise.all(
       Array.from({ length: 4 }, () => openSqliteDatabase(path)),
@@ -215,7 +215,7 @@ describe("snapshot and proposal stores", () => {
       hostSessionId: "host-1",
       agent: "build",
       mode: "frozen",
-      renderedText: "<agent_memory>hello</agent_memory>",
+      renderedText: "<cairn_memory>hello</cairn_memory>",
       renderedHash: "hash",
       memoryVersion: 1,
       tokenCount: 5,
@@ -259,7 +259,7 @@ describe("skill store", () => {
       managed: true,
       scope: "project",
       projectKey: "repo-1",
-      path: ".opencode/skills/agent-mem/release/SKILL.md",
+      path: ".opencode/skills/cairn/release/SKILL.md",
       name: "release",
       description: "Release the package safely.",
       version: 1,

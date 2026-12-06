@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import type { DecisionContent, DecisionService, DecisionType } from "@agent-mem/core";
-import { NodeSqliteDriver, type SqliteDatabase } from "@agent-mem/core/sqlite";
+import type { DecisionContent, DecisionService, DecisionType } from "@cairn/core";
+import { NodeSqliteDriver, type SqliteDatabase } from "@cairn/core/sqlite";
 
 export interface LegacyImportOptions {
   readonly from: string;

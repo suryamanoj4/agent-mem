@@ -7,7 +7,7 @@ import { FileSkillProjection } from "./file-projection.js";
 const roots: string[] = [];
 
 async function temporaryDirectory(): Promise<string> {
-  const directory = await mkdtemp(join(tmpdir(), "agent-mem-projection-"));
+  const directory = await mkdtemp(join(tmpdir(), "cairn-projection-"));
   roots.push(directory);
   return directory;
 }
@@ -22,7 +22,7 @@ describe("file skill projection", () => {
   it("writes inside a configured managed root", async () => {
     const root = await temporaryDirectory();
     const projection = new FileSkillProjection({ roots: [root] });
-    const target = join(root, "agent-mem", "demo", "SKILL.md");
+    const target = join(root, "cairn", "demo", "SKILL.md");
 
     await projection.write(target, "---\nname: demo\n---\n");
 
@@ -33,9 +33,9 @@ describe("file skill projection", () => {
     const root = await temporaryDirectory();
     const outside = await temporaryDirectory();
     await mkdir(root, { recursive: true });
-    await symlink(outside, join(root, "agent-mem"));
+    await symlink(outside, join(root, "cairn"));
     const projection = new FileSkillProjection({ roots: [root] });
-    const target = join(root, "agent-mem", "demo", "SKILL.md");
+    const target = join(root, "cairn", "demo", "SKILL.md");
 
     await expect(projection.write(target, "---\nname: demo\n---\n")).rejects.toThrow(
       /escapes its configured root/,

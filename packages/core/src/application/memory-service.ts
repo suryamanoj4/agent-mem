@@ -1,4 +1,4 @@
-import type { AgentMemConfig } from "../config.js";
+import type { CairnConfig } from "../config.js";
 import type {
   MemoryEntry,
   MemoryKind,
@@ -43,7 +43,7 @@ export interface MemoryServiceDeps {
   readonly privacy: PrivacyPolicy;
   readonly clock: Clock;
   readonly ids: IdGenerator;
-  readonly config: AgentMemConfig;
+  readonly config: CairnConfig;
 }
 
 export class MemoryService {

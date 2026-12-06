@@ -51,7 +51,7 @@ export interface ReviewConfig {
   readonly everyTurns: number;
 }
 
-export interface AgentMemConfig {
+export interface CairnConfig {
   readonly home: string;
   readonly memory: MemoryBudget;
   readonly context: ContextConfig;
@@ -62,8 +62,8 @@ export interface AgentMemConfig {
   readonly review: ReviewConfig;
 }
 
-export const DEFAULT_AGENT_MEM_CONFIG: AgentMemConfig = {
-  home: "~/.agent-mem",
+export const DEFAULT_CAIRN_CONFIG: CairnConfig = {
+  home: "~/.cairn",
   memory: DEFAULT_MEMORY_BUDGETS,
   context: {
     mode: "frozen",
@@ -109,16 +109,16 @@ export type DeepPartial<T> = {
       : T[K];
 };
 
-export function resolveConfig(partial: DeepPartial<AgentMemConfig> = {}): AgentMemConfig {
-  const memory = { ...DEFAULT_AGENT_MEM_CONFIG.memory, ...partial.memory };
+export function resolveConfig(partial: DeepPartial<CairnConfig> = {}): CairnConfig {
+  const memory = { ...DEFAULT_CAIRN_CONFIG.memory, ...partial.memory };
   return {
-    home: partial.home ?? DEFAULT_AGENT_MEM_CONFIG.home,
+    home: partial.home ?? DEFAULT_CAIRN_CONFIG.home,
     memory,
-    context: { ...DEFAULT_AGENT_MEM_CONFIG.context, ...partial.context },
-    approval: { ...DEFAULT_AGENT_MEM_CONFIG.approval, ...partial.approval },
-    skills: { ...DEFAULT_AGENT_MEM_CONFIG.skills, ...partial.skills },
-    locks: { ...DEFAULT_AGENT_MEM_CONFIG.locks, ...partial.locks },
-    privacy: { ...DEFAULT_AGENT_MEM_CONFIG.privacy, ...partial.privacy },
-    review: { ...DEFAULT_AGENT_MEM_CONFIG.review, ...partial.review },
+    context: { ...DEFAULT_CAIRN_CONFIG.context, ...partial.context },
+    approval: { ...DEFAULT_CAIRN_CONFIG.approval, ...partial.approval },
+    skills: { ...DEFAULT_CAIRN_CONFIG.skills, ...partial.skills },
+    locks: { ...DEFAULT_CAIRN_CONFIG.locks, ...partial.locks },
+    privacy: { ...DEFAULT_CAIRN_CONFIG.privacy, ...partial.privacy },
+    review: { ...DEFAULT_CAIRN_CONFIG.review, ...partial.review },
   };
 }

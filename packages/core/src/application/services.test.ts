@@ -6,7 +6,7 @@ import {
   type SqliteDatabase,
   type SqliteStores,
 } from "../adapters/sqlite/index.js";
-import { type AgentMemConfig, resolveConfig } from "../config.js";
+import { type CairnConfig, resolveConfig } from "../config.js";
 import type { Clock, IdGenerator } from "../ports/system.js";
 import { ContextAssembler } from "./context-assembler.js";
 import { DecisionService } from "./decision-service.js";
@@ -17,7 +17,7 @@ import { ProposalService } from "./proposal-service.js";
 
 let database: SqliteDatabase;
 let stores: SqliteStores;
-let config: AgentMemConfig;
+let config: CairnConfig;
 let clock: Clock;
 let ids: IdGenerator;
 
@@ -330,7 +330,7 @@ describe("context assembler", () => {
       hostSessionId: "host-1",
       agent: "build",
     });
-    expect(first.renderedText).toContain("agent_memory");
+    expect(first.renderedText).toContain("cairn_memory");
 
     await memory.remember({
       scope: "user",

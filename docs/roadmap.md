@@ -13,7 +13,7 @@ This is a delivery sequence, not a promise of dates.
 - Phase 5 is in progress: the generic CLI adapter supports status, context,
   memory, proposal approval, managed-skill administration, archived-skill
   cleanup, an idempotent importer for legacy decision databases, and one-command
-  OpenCode setup via `install.sh` or `agent-mem setup opencode`. The npm packages
+  OpenCode setup via `install.sh` or `cairn setup opencode`. The npm packages
   are publish-ready. A second host adapter is still open.
 - The OpenCode adapter has end-to-end coverage for tools, hooks, commands,
   memory, decisions, locks, managed skills, layered overlays and consolidation,
@@ -62,14 +62,14 @@ This is a delivery sequence, not a promise of dates.
 ## Phase 5 — Portability and polish
 
 - Generic CLI adapter.
-- One-command source installer and `agent-mem setup opencode` — implemented.
-- Publish-ready `@agent-mem/core`, `@agent-mem/opencode`, and
-  `@agent-mem/cli` packages — implemented; npm publication requires registry
+- One-command source installer and `cairn setup opencode` — implemented.
+- Publish-ready `@cairn/core`, `@cairn/opencode`, and
+  `@cairn/cli` packages — implemented; npm publication requires registry
   authentication.
 - Additional host adapters.
 - RPC/UI surfaces for proposal review.
 - Import from legacy decision databases — implemented as
-  `agent-mem import legacy --from <db>`.
+  `cairn import legacy --from <db>`.
 - Archived-skill cleanup with age/ID filters and dry-run preview — implemented
   in core, CLI, and the OpenCode adapter.
 - Optional external user-model providers.
