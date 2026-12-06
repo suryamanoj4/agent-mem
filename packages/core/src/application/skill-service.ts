@@ -7,7 +7,7 @@ import type { ProposalStore, SkillStore } from "../ports/stores.js";
 import type { Clock, IdGenerator } from "../ports/system.js";
 import { ConflictError, NotFoundError, PrivacyBlockedError, ValidationError } from "./errors.js";
 import { sha256 } from "./hash.js";
-import { lintSkillContent, type SkillLintIssue } from "./skill-lint.js";
+import { lintSkillContent, parseSkillFrontmatter, type SkillLintIssue } from "./skill-lint.js";
 
 export interface SkillCreateInput {
   readonly scope: SkillScope;
@@ -106,6 +106,7 @@ export class SkillService {
     }
     const content = this.inspect(input.content);
     const lint = lintSkillContent(content);
+    const metadata = parseSkillFrontmatter(content);
     const proposal = await this.createProposal({
       kind: "skill_patch",
       scope: target.scope,
@@ -118,8 +119,8 @@ export class SkillService {
       source: input.source,
       evidence: input.evidence,
       confidence: input.confidence,
-      name: target.name,
-      description: target.description,
+      name: metadata.name ?? target.name,
+      description: metadata.description ?? target.description,
       warnings: lint.issues,
     });
     return this.maybeApply(proposal, input.source, lint.issues);
@@ -246,8 +247,11 @@ export class SkillService {
     }
     this.assertBase(target, proposal);
     const content = this.inspect(proposal.proposedContent);
+    const metadata = parseSkillFrontmatter(content);
     const updated: Skill = {
       ...target,
+      name: metadata.name ?? target.name,
+      description: metadata.description ?? target.description,
       version: target.version + 1,
       contentHash: sha256(content),
       source: this.skillSource(proposal.source),

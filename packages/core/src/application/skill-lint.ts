@@ -15,6 +15,37 @@ const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
 const DESCRIPTION_LINE = /^description:\s*(.+)$/m;
 const NAME_LINE = /^name:\s*(.+)$/m;
 
+export interface SkillFrontmatter {
+  readonly name?: string;
+  readonly description?: string;
+}
+
+function unquote(value: string | undefined): string | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  if (trimmed.length === 0) {
+    return undefined;
+  }
+  return trimmed.replace(/^["']|["']$/g, "");
+}
+
+/** Best-effort frontmatter reader for managed SKILL.md metadata. */
+export function parseSkillFrontmatter(content: string): SkillFrontmatter {
+  const frontmatter = content.match(FRONTMATTER);
+  if (frontmatter === null) {
+    return {};
+  }
+  const header = frontmatter[1] ?? "";
+  const name = unquote(NAME_LINE.exec(header)?.[1]);
+  const description = unquote(DESCRIPTION_LINE.exec(header)?.[1]);
+  return {
+    ...(name === undefined ? {} : { name }),
+    ...(description === undefined ? {} : { description }),
+  };
+}
+
 /**
  * Advisory lint for managed SKILL.md documents.
  *

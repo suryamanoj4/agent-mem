@@ -133,18 +133,20 @@ describe("skill service", () => {
 
     const patched = await skills.proposePatch({
       skillId: created.skill.id,
-      content: "# Testing\n\nRun tests before committing.",
+      content:
+        "---\nname: testing\ndescription: Run tests before committing.\n---\n\n# Testing\n\nRun tests before committing.",
       source: "agent",
     });
 
     expect(patched.status).toBe("applied");
     if (patched.status === "applied") {
       expect(patched.skill.version).toBe(2);
+      expect(patched.skill.description).toBe("Run tests before committing.");
       expect(patched.skill.contentHash).not.toBe(created.skill.contentHash);
     }
     expect(projection.files.get(created.skill.path)).toContain("before committing");
     await expect(skills.getContent(created.skill.id)).resolves.toBe(
-      "# Testing\n\nRun tests before committing.",
+      "---\nname: testing\ndescription: Run tests before committing.\n---\n\n# Testing\n\nRun tests before committing.",
     );
   });
 

@@ -442,6 +442,16 @@ describe("OpenCode plugin end to end", () => {
 
     const refreshedCommand = await callCommand(harness, "memory-refresh", "");
     expect(refreshedCommand).toContain("snapshot refreshed");
+    const snapshotDb = new DatabaseSync(harness.databasePath);
+    try {
+      const snapshots = snapshotDb
+        .prepare("SELECT agent FROM context_snapshots WHERE host_session_id = ?")
+        .all("session-1") as Array<{ agent: string }>;
+      expect(snapshots.map((snapshot) => snapshot.agent)).toContain("build");
+      expect(snapshots.map((snapshot) => snapshot.agent)).not.toContain("user");
+    } finally {
+      snapshotDb.close();
+    }
   });
 
   it("runs skill create, patch, archive, review, compaction, fork, and idle flows", async () => {
@@ -642,7 +652,9 @@ describe("OpenCode plugin end to end", () => {
       background: [],
     });
     const locksAfterIdle = await callTool<unknown[]>(harness, "lock_status", {});
-    expect(locksAfterIdle).toEqual([]);
+    expect(locksAfterIdle).toHaveLength(1);
+    await callTool(harness, "unlock", { path: "src/release.ts" });
+    expect(await callTool<unknown[]>(harness, "lock_status", {})).toEqual([]);
   });
 
   it("performs automatic idle review when review mode is auto", async () => {

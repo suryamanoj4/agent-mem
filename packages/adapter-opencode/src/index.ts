@@ -116,6 +116,15 @@ function managedSkillPath(
   return `${identity.projectRoot}/.opencode/skills/agent-mem/${slug}/SKILL.md`;
 }
 
+async function sessionAgent(context: OpenCodeContext, sessionID: string): Promise<string> {
+  try {
+    const info = await context.session.get({ sessionID: sessionID as never });
+    return info.agent === undefined ? "build" : String(info.agent);
+  } catch {
+    return "build";
+  }
+}
+
 async function readTranscript(context: OpenCodeContext, sessionID: string): Promise<string> {
   const messages = await context.session.context({ sessionID: sessionID as never });
   const lines: string[] = [];
@@ -816,14 +825,10 @@ function registerHooks(
 
     context.session.hook("experimental.idle", async (event) => {
       const sessionID = String(event.sessionID);
-      const identity = identityFor(context, options, sessionID, "system");
-      const locks = await runtime.locks.list(identity.scopeKey);
-      await Promise.all(
-        locks
-          .filter((lock) => lock.hostSessionId === sessionID)
-          .map((lock) => runtime.locks.release(identity.scopeKey, lock.path, lock.ownerActor)),
-      );
 
+      // Locks intentionally survive idle. Idle fires after every completed turn;
+      // releasing here would make a lock useless to any other session that starts
+      // after this turn. Locks expire by TTL or are released explicitly.
       if (runtime.config.review.mode !== "auto") {
         return;
       }
@@ -865,15 +870,17 @@ function registerCommands(
       name: "memory",
       description: "Show agent-mem status.",
       execute: async (invocation) => {
-        const identity = identityFor(context, options, String(invocation.sessionID), "user");
+        const sessionID = String(invocation.sessionID);
+        const agent = await sessionAgent(context, sessionID);
+        const identity = identityFor(context, options, sessionID, agent);
         const [memory, pending, snapshot] = await Promise.all([
           runtime.stores.memory.listAllActive(identity.projectKey),
           runtime.proposals.listPending(),
-          runtime.context.current(String(invocation.sessionID), "user"),
+          runtime.context.current(sessionID, agent),
         ]);
         await respond(
           context,
-          String(invocation.sessionID),
+          sessionID,
           [
             `agent-mem: ${memory.length} active memories, ${pending.length} pending proposals`,
             `snapshot: ${snapshot?.memoryVersion ?? "not rendered"}`,
@@ -888,10 +895,12 @@ function registerCommands(
       name: "memory-refresh",
       description: "Re-render the frozen memory snapshot for this session.",
       execute: async (invocation) => {
-        const identity = identityFor(context, options, String(invocation.sessionID), "user");
+        const sessionID = String(invocation.sessionID);
+        const agent = await sessionAgent(context, sessionID);
+        const identity = identityFor(context, options, sessionID, agent);
         const snapshot = await runtime.context.assemble({
-          hostSessionId: String(invocation.sessionID),
-          agent: "user",
+          hostSessionId: sessionID,
+          agent,
           projectKey: identity.projectKey,
           workstreamSessionId: identity.workstream,
           scopeKey: identity.scopeKey,
@@ -900,7 +909,7 @@ function registerCommands(
         });
         await respond(
           context,
-          String(invocation.sessionID),
+          sessionID,
           `agent-mem snapshot refreshed: version ${snapshot.memoryVersion}`,
         );
       },
