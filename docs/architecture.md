@@ -164,14 +164,14 @@ changed.
 
 Default policy:
 
-| Change                | Default                              |
-| --------------------- | ------------------------------------ |
-| User profile          | Approval required                    |
-| Global/project memory | Approval required; auto-apply opt-in |
-| Skill create/patch    | Approval required                    |
-| Skill archive         | Approval required                    |
-| Repository docs       | Proposal only                        |
-| Decision append       | Automatic when the agent records one |
+| Change                | Default                                                |
+| --------------------- | ------------------------------------------------------ |
+| User profile          | Explicit user statement may apply; agent proposals ask |
+| Global/project memory | Approval required; auto-apply opt-in                   |
+| Skill create/patch    | Approval required; auto-apply opt-in                   |
+| Skill archive         | Approval required                                      |
+| Repository docs       | Proposal only                                          |
+| Decision append       | Automatic when the agent records one                   |
 
 ### Review
 

@@ -2,6 +2,15 @@
 
 This is a delivery sequence, not a promise of dates.
 
+## Current status
+
+- Phases 0–3 are implemented for the TypeScript core and the OpenCode adapter.
+- Phase 4 is in progress: lock guard, activity logging, idle review, external
+  skill indexing, model-assisted review, and review-driven managed skill
+  proposals are implemented. Compaction digests and fork handling remain.
+- Phase 5 has not started. The CLI adapter is still a scaffold, and no legacy
+  database importer exists yet.
+
 ## Phase 0 — Fresh foundation
 
 - Reset repository history and remove the legacy Go/MCP implementation.
