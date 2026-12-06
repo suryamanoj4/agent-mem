@@ -62,6 +62,7 @@ export function helpText(): string {
     "  agent-mem skills overlay <id>",
     "  agent-mem skills learn <id> --content-file <path> [--evidence <text>]",
     "  agent-mem skills consolidate <id> [--force]",
+    "  agent-mem skills cleanup [ids...] [--older-than-days <n>] [--scope <scope>] [--apply]",
     "  agent-mem import legacy --from <db> [--project <key>] [--dry-run]",
     "  agent-mem setup opencode [--scope global|project] [--local-plugin <dir>]",
     "  agent-mem setup opencode [--package <spec>] [--skip-plugin] [--dry-run]",
@@ -518,6 +519,24 @@ async function run(runtime: CliRuntime, argv: readonly string[]): Promise<number
             skillId: id,
             source: "user",
             force: flags.get("force") === "true",
+          }),
+        );
+        return 0;
+      }
+      if (subcommand === "cleanup") {
+        const olderThanDays = Number(flags.get("older-than-days") ?? "30");
+        if (!Number.isFinite(olderThanDays) || olderThanDays < 0) {
+          throw new Error("--older-than-days must be a non-negative number.");
+        }
+        const scopeValue = flags.get("scope");
+        const scope = scopeValue === "global" || scopeValue === "project" ? scopeValue : undefined;
+        print(
+          await runtime.skills.cleanupStale({
+            olderThanDays,
+            dryRun: flags.get("apply") !== "true",
+            ...(scope === undefined ? {} : { scope }),
+            ...(scope === "project" ? { projectKey } : {}),
+            ...(rest.length === 0 ? {} : { ids: rest }),
           }),
         );
         return 0;

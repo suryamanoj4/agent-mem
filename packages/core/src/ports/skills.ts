@@ -12,4 +12,9 @@ export interface SkillProjection {
    * recovery. Returns the path of the archived document.
    */
   archive(path: string, content: string): Promise<string>;
+  /**
+   * Permanently remove a managed skill file that has already been archived.
+   * Missing files are ignored.
+   */
+  remove(path: string): Promise<void>;
 }

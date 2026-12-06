@@ -592,17 +592,60 @@ describe("OpenCode plugin end to end", () => {
     );
     expect(archivedSkills.find((skill) => skill.id === commandManaged?.id)).toBeUndefined();
     const archivedDb = new DatabaseSync(harness.databasePath);
+    let archivedPath: string | undefined;
     try {
       const row = archivedDb
-        .prepare("SELECT status, path FROM skills WHERE id = ?")
-        .get(commandManaged?.id) as { status: string; path: string } | undefined;
+        .prepare("SELECT status, path, archived_path FROM skills WHERE id = ?")
+        .get(commandManaged?.id) as
+        | { status: string; path: string; archived_path: string | null }
+        | undefined;
       expect(row?.status).toBe("archived");
       expect(row?.path).toContain("global-skills/agent-mem/");
+      archivedPath = row?.archived_path ?? undefined;
     } finally {
       archivedDb.close();
     }
     expect(existsSync(join(harness.home, "archive", "skills"))).toBe(true);
     expect(readdirSync(join(harness.home, "archive", "skills")).length).toBeGreaterThan(0);
+    expect(archivedPath).toBeDefined();
+    expect(existsSync(archivedPath ?? "")).toBe(true);
+
+    const cleanupPreview = await callTool<{
+      dryRun: boolean;
+      candidates: Array<{ id: string }>;
+      removed: string[];
+    }>(harness, "skill_cleanup", {
+      ids: [commandManaged?.id],
+      olderThanDays: 0,
+      dryRun: true,
+    });
+    expect(cleanupPreview.dryRun).toBe(true);
+    expect(cleanupPreview.candidates.map((candidate) => candidate.id)).toContain(
+      commandManaged?.id,
+    );
+    expect(cleanupPreview.removed).toEqual([]);
+    expect(existsSync(archivedPath ?? "")).toBe(true);
+
+    const cleanup = await callTool<{ dryRun: boolean; removed: string[] }>(
+      harness,
+      "skill_cleanup",
+      {
+        ids: [commandManaged?.id],
+        olderThanDays: 0,
+        dryRun: false,
+      },
+    );
+    expect(cleanup.dryRun).toBe(false);
+    expect(cleanup.removed).toEqual([commandManaged?.id]);
+    expect(existsSync(archivedPath ?? "")).toBe(false);
+
+    const cleanedDb = new DatabaseSync(harness.databasePath);
+    try {
+      const row = cleanedDb.prepare("SELECT id FROM skills WHERE id = ?").get(commandManaged?.id);
+      expect(row).toBeUndefined();
+    } finally {
+      cleanedDb.close();
+    }
 
     harness.state.reviewResponse = JSON.stringify([
       {

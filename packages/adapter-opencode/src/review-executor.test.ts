@@ -17,6 +17,10 @@ class MemorySkillProjection implements SkillProjection {
     this.files.delete(path);
     return `${path}.archived`;
   }
+
+  async remove(path: string): Promise<void> {
+    this.files.delete(path);
+  }
 }
 
 function reviewInput(overrides: Partial<ReviewInput> = {}): ReviewInput {

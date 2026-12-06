@@ -27,6 +27,11 @@ class MemoryProjection implements SkillProjection {
     this.files.delete(path);
     return archivedPath;
   }
+
+  async remove(path: string): Promise<void> {
+    this.files.delete(path);
+    this.archived.delete(path);
+  }
 }
 
 let database: SqliteDatabase;
@@ -215,6 +220,48 @@ describe("skill service", () => {
     expect(projection.archived.get(`${created.skill.path}.archived`)).toBe(
       "# Archive\n\nKeep a copy.",
     );
+  });
+
+  it("cleans archived skills only after a dry-run preview", async () => {
+    const skills = makeSkills("auto");
+    const created = await skills.proposeCreate({
+      scope: "global",
+      path: "/tmp/agent-mem/skills/cleanup/SKILL.md",
+      name: "cleanup",
+      description: "Remove stale archived skill.",
+      content: "# Cleanup\n\nRemove this later.",
+      source: "agent",
+    });
+    if (created.status !== "applied") {
+      throw new Error("expected an applied skill");
+    }
+    await skills.proposeArchive({ skillId: created.skill.id, source: "agent" });
+
+    const dryRun = await skills.cleanupStale({ olderThanDays: 0 });
+    expect(dryRun.dryRun).toBe(true);
+    expect(dryRun.candidates.map((candidate) => candidate.id)).toEqual([created.skill.id]);
+    expect(dryRun.removed).toEqual([]);
+    expect(await skills.get(created.skill.id)).toBeDefined();
+
+    const applied = await skills.cleanupStale({ olderThanDays: 0, dryRun: false });
+    expect(applied.removed).toEqual([created.skill.id]);
+    expect(await skills.get(created.skill.id)).toBeUndefined();
+    expect(projection.archived.has(`${created.skill.path}.archived`)).toBe(false);
+
+    const active = await skills.proposeCreate({
+      scope: "global",
+      path: "/tmp/agent-mem/skills/keep/SKILL.md",
+      name: "keep",
+      description: "Keep active skill.",
+      content: "# Keep\n\nNever delete active skills.",
+      source: "agent",
+    });
+    if (active.status !== "applied") {
+      throw new Error("expected an applied skill");
+    }
+    const protectedRun = await skills.cleanupStale({ olderThanDays: 0, dryRun: false });
+    expect(protectedRun.candidates).toEqual([]);
+    expect(await skills.get(active.skill.id)).toBeDefined();
   });
 
   it("keeps learned refinements in a separate overlay until consolidation is approved", async () => {

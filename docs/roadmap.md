@@ -10,13 +10,13 @@ This is a delivery sequence, not a promise of dates.
   managed skill proposals, layered skill overlays with approval-gated
   consolidation, compaction digests, and fork snapshot inheritance are in place.
 - Phase 5 is in progress: the generic CLI adapter supports status, context,
-  memory, proposal approval, managed-skill administration, an idempotent
-  importer for legacy decision databases, and one-command OpenCode setup via
-  `install.sh` or `agent-mem setup opencode`. The npm packages are
-  publish-ready. A second host adapter is still open.
+  memory, proposal approval, managed-skill administration, archived-skill
+  cleanup, an idempotent importer for legacy decision databases, and one-command
+  OpenCode setup via `install.sh` or `agent-mem setup opencode`. The npm packages
+  are publish-ready. A second host adapter is still open.
 - The OpenCode adapter has end-to-end coverage for tools, hooks, commands,
   memory, decisions, locks, managed skills, layered overlays and consolidation,
-  review proposals, compaction, fork, and idle behavior.
+  archived-skill cleanup, review proposals, compaction, fork, and idle behavior.
 
 ## Phase 0 — Fresh foundation
 
@@ -69,4 +69,6 @@ This is a delivery sequence, not a promise of dates.
 - RPC/UI surfaces for proposal review.
 - Import from legacy decision databases — implemented as
   `agent-mem import legacy --from <db>`.
+- Archived-skill cleanup with age/ID filters and dry-run preview — implemented
+  in core, CLI, and the OpenCode adapter.
 - Optional external user-model providers.

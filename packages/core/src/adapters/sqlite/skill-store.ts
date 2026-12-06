@@ -26,6 +26,7 @@ function mapSkill(row: SqliteRow | undefined): Skill | undefined {
     scope: asString(row.scope, "global") as SkillScope,
     ...optional(asOptionalString(row.project_key), "projectKey"),
     path: asString(row.path),
+    ...optional(asOptionalString(row.archived_path), "archivedPath"),
     name: asString(row.name),
     description: asString(row.description),
     version: asNumber(row.version, 1),
@@ -61,15 +62,16 @@ export class SqliteSkillStore implements SkillStore {
     this.database
       .prepare(
         `INSERT INTO skills (
-          id, managed, scope, project_key, path, name, description, version,
-          content_hash, status, source, locked, last_used_at, success_count,
-          failure_count, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          id, managed, scope, project_key, path, archived_path, name,
+          description, version, content_hash, status, source, locked,
+          last_used_at, success_count, failure_count, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
           managed = excluded.managed,
           scope = excluded.scope,
           project_key = excluded.project_key,
           path = excluded.path,
+          archived_path = excluded.archived_path,
           name = excluded.name,
           description = excluded.description,
           version = excluded.version,
@@ -88,6 +90,7 @@ export class SqliteSkillStore implements SkillStore {
         skill.scope,
         skill.projectKey ?? null,
         skill.path,
+        skill.archivedPath ?? null,
         skill.name,
         skill.description,
         skill.version,
@@ -140,10 +143,37 @@ export class SqliteSkillStore implements SkillStore {
     return rows.map(mapSkill).filter((skill): skill is Skill => skill !== undefined);
   }
 
-  async archive(id: string, updatedAt: string): Promise<void> {
+  async listArchived(
+    olderThan: string,
+    scope?: SkillScope,
+    projectKey?: string,
+  ): Promise<readonly Skill[]> {
+    const clauses = ["status = 'archived'", "managed = 1", "updated_at < ?"];
+    const params: (string | number)[] = [olderThan];
+    if (scope !== undefined) {
+      clauses.push("scope = ?");
+      params.push(scope);
+    }
+    if (projectKey !== undefined) {
+      clauses.push("(project_key IS NULL OR project_key = ?)");
+      params.push(projectKey);
+    }
+    const rows = this.database
+      .prepare(`SELECT * FROM skills WHERE ${clauses.join(" AND ")} ORDER BY updated_at ASC`)
+      .all<SqliteRow>(...params);
+    return rows.map(mapSkill).filter((skill): skill is Skill => skill !== undefined);
+  }
+
+  async archive(id: string, updatedAt: string, archivedPath?: string): Promise<void> {
     this.database
-      .prepare("UPDATE skills SET status = 'archived', updated_at = ? WHERE id = ?")
-      .run(updatedAt, id);
+      .prepare(
+        "UPDATE skills SET status = 'archived', archived_path = ?, updated_at = ? WHERE id = ?",
+      )
+      .run(archivedPath ?? null, updatedAt, id);
+  }
+
+  async delete(id: string): Promise<void> {
+    this.database.prepare("DELETE FROM skills WHERE id = ? AND status = 'archived'").run(id);
   }
 
   async saveRevision(revision: SkillRevision): Promise<void> {

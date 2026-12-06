@@ -175,6 +175,8 @@ node packages/adapter-cli/dist/bin.js skills learn <id> --content-file ./learned
   --evidence "release smoke test exposed a missing tarball check"
 node packages/adapter-cli/dist/bin.js skills overlay <id>
 node packages/adapter-cli/dist/bin.js skills consolidate <id>
+node packages/adapter-cli/dist/bin.js skills cleanup --older-than-days 30
+node packages/adapter-cli/dist/bin.js skills cleanup --older-than-days 30 --apply
 node packages/adapter-cli/dist/bin.js import legacy --from ~/.config/agent-broker/decisions.db
 ```
 
@@ -222,6 +224,12 @@ refinement. `agent_mem_skill_overlay` or `/skill-overlay <id>` shows the layers,
 and `agent_mem_skill_consolidate` or `/skill-consolidate <id>` stages a merge.
 Consolidation is approval-gated by default; even a forced merge remains pending
 until approved.
+
+Archived managed skills can be cleaned up explicitly. `agent_mem_skill_cleanup`
+or `/skill-cleanup` previews candidates by default; `skills cleanup` performs a
+dry run unless `--apply` is passed. Cleanup only considers archived managed
+skills, supports age and ID filters, and removes both the archived file and its
+database row. Active and locked skills are never eligible.
 
 The defaults are:
 

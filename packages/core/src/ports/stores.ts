@@ -63,7 +63,13 @@ export interface SkillStore {
     path: string,
   ): Promise<Skill | undefined>;
   list(scope?: Skill["scope"], projectKey?: string): Promise<readonly Skill[]>;
-  archive(id: string, updatedAt: string): Promise<void>;
+  listArchived(
+    olderThan: string,
+    scope?: Skill["scope"],
+    projectKey?: string,
+  ): Promise<readonly Skill[]>;
+  archive(id: string, updatedAt: string, archivedPath?: string): Promise<void>;
+  delete(id: string): Promise<void>;
   saveRevision(revision: SkillRevision): Promise<void>;
   listRevisions(skillId: string): Promise<readonly SkillRevision[]>;
 }

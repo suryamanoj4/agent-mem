@@ -209,6 +209,67 @@ describe("CLI adapter", () => {
     expect(merged.overlays[0]?.status).toBe("merged");
   });
 
+  it("previews and cleans archived managed skills", async () => {
+    const contentFile = join(home, "stale-SKILL.md");
+    await writeFile(
+      contentFile,
+      "---\nname: stale-cli\ndescription: Test cleanup.\n---\n\n## Procedure\n\nRemove later.\n",
+      "utf8",
+    );
+    const created = await runCli([
+      "skills",
+      "create",
+      "Stale CLI",
+      "Test cleanup.",
+      "--content-file",
+      contentFile,
+      "--home",
+      home,
+    ]);
+    const createProposal = parseJson<{ proposal: { id: string } }>(created.stdout).proposal;
+    await runCli(["proposals", "approve", createProposal.id, "--home", home]);
+    const skill = parseJson<readonly { id: string; name: string }[]>(
+      (await runCli(["skills", "list", "--home", home])).stdout,
+    ).find((item) => item.name === "Stale CLI");
+    if (skill === undefined) {
+      throw new Error("expected stale skill");
+    }
+
+    const archived = await runCli(["skills", "archive", skill.id, "--home", home]);
+    const archiveProposal = parseJson<{ proposal: { id: string } }>(archived.stdout).proposal;
+    await runCli(["proposals", "approve", archiveProposal.id, "--home", home]);
+
+    const preview = await runCli(["skills", "cleanup", "--older-than-days", "0", "--home", home]);
+    expect(preview.code).toBe(0);
+    const previewResult = parseJson<{
+      dryRun: boolean;
+      candidates: readonly { id: string }[];
+      removed: readonly string[];
+    }>(preview.stdout);
+    expect(previewResult.dryRun).toBe(true);
+    expect(previewResult.candidates.map((candidate) => candidate.id)).toContain(skill.id);
+    expect(previewResult.removed).toEqual([]);
+
+    const applied = await runCli([
+      "skills",
+      "cleanup",
+      "--older-than-days",
+      "0",
+      "--apply",
+      "--home",
+      home,
+    ]);
+    expect(applied.code).toBe(0);
+    expect(parseJson<{ removed: readonly string[] }>(applied.stdout).removed).toContain(skill.id);
+
+    const database = new DatabaseSync(join(home, "agent-mem.db"));
+    const row = database
+      .prepare("SELECT count(*) AS count FROM skills WHERE id = ?")
+      .get(skill.id) as { count: number };
+    database.close();
+    expect(row.count).toBe(0);
+  });
+
   it("imports legacy decisions idempotently and preserves timestamps", async () => {
     const legacyPath = join(home, "legacy.db");
     const legacy = new DatabaseSync(legacyPath);

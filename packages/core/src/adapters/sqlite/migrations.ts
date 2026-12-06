@@ -1,6 +1,6 @@
 import type { SqliteDatabase } from "./driver.js";
 
-export const CURRENT_SCHEMA_VERSION = 3;
+export const CURRENT_SCHEMA_VERSION = 4;
 
 const SCHEMA_V1 = `
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -313,6 +313,13 @@ export function migrate(database: SqliteDatabase, now = new Date().toISOString()
         .prepare("INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (?, ?)")
         .run(3, now);
       database.exec("PRAGMA user_version = 3");
+    }
+    if (from < 4) {
+      database.exec("ALTER TABLE skills ADD COLUMN archived_path TEXT");
+      database
+        .prepare("INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (?, ?)")
+        .run(4, now);
+      database.exec("PRAGMA user_version = 4");
     }
     database.exec("COMMIT");
   } catch (error) {

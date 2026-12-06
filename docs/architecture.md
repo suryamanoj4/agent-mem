@@ -196,7 +196,8 @@ Skills are standard `SKILL.md` documents with progressive disclosure.
 - Managed skills live under a dedicated namespace.
 - Every managed skill has a version, content hash, and revision history.
 - Updates are applied atomically and projected into the host's skill registry.
-- Skills are archived, never silently deleted.
+- Skills are archived rather than silently deleted. Purging archived skills is an
+  explicit cleanup action.
 - A lock prevents the learning loop from modifying a protected skill.
 - The linter warns about missing frontmatter, missing standard sections,
   description length, body size, and unfinished markers. Privacy inspection
@@ -224,6 +225,26 @@ unverified markers. Rejected or expired overlays never modify the base.
 
 The SQLite control plane stores overlays in `skill_overlays`; only the generated
 effective `SKILL.md` is projected to the host.
+
+### Archived skill cleanup
+
+Archiving moves a managed skill out of the active registry while preserving its
+content and `archived_path`. Archived skills are never removed by normal skill
+updates.
+
+Cleanup is a separate explicit operation:
+
+- It previews candidates by default; applying requires an explicit flag or tool
+  input.
+- Only archived managed skills are eligible.
+- Candidates can be filtered by age, scope, or ID.
+- Applying removes the archived file and database row.
+- Active, locked, and failed/partial cleanup targets are never silently removed;
+  missing files are tolerated.
+
+The CLI exposes `agent-mem skills cleanup`, the OpenCode adapter exposes
+`agent_mem_skill_cleanup` and `/skill-cleanup`, and the core service exposes the
+same operation for other hosts.
 
 ## Project instruction files
 

@@ -29,7 +29,8 @@ Please keep these invariants intact:
 - Memory is data, not instructions.
 - User preferences require user action or approval.
 - Project instruction files such as `AGENTS.md` are not written silently.
-- Skills are archived, not silently deleted.
+- Skills are archived rather than silently deleted; purging archived skills is
+  an explicit cleanup action.
 - Writes are idempotent and concurrency-safe.
 - Secrets are filtered before storage and before context injection.
 - Existing global `SKILL.md` skills are external/read-only by default.

@@ -82,6 +82,35 @@ export type SkillChangeResult =
       readonly warnings: readonly SkillLintIssue[];
     };
 
+export interface SkillCleanupInput {
+  /** Only archived skills older than this are eligible. Defaults to 30 days. */
+  readonly olderThanDays?: number;
+  /** When true, only report candidates and remove nothing. Defaults to true. */
+  readonly dryRun?: boolean;
+  readonly scope?: SkillScope;
+  readonly projectKey?: string;
+  /** Optional explicit subset of archived skill ids. */
+  readonly ids?: readonly string[];
+}
+
+export interface SkillCleanupCandidate {
+  readonly id: string;
+  readonly name: string;
+  readonly scope: SkillScope;
+  readonly projectKey?: string;
+  readonly status: "archived";
+  readonly archivedPath?: string;
+  readonly updatedAt: string;
+  readonly ageDays: number;
+}
+
+export interface SkillCleanupResult {
+  readonly dryRun: boolean;
+  readonly olderThanDays: number;
+  readonly candidates: readonly SkillCleanupCandidate[];
+  readonly removed: readonly string[];
+}
+
 export interface SkillServiceDeps {
   readonly store: SkillStore;
   readonly overlays: SkillOverlayStore;
@@ -342,6 +371,56 @@ export class SkillService {
     return this.deps.store.list(scope, projectKey);
   }
 
+  /**
+   * Remove archived managed skills and their archived files.
+   *
+   * Active and locked skills are never eligible. The default is a dry run so
+   * callers can show the user what would be deleted before applying cleanup.
+   */
+  async cleanupStale(input: SkillCleanupInput = {}): Promise<SkillCleanupResult> {
+    const olderThanDays = input.olderThanDays ?? 30;
+    if (!Number.isFinite(olderThanDays) || olderThanDays < 0) {
+      throw new ValidationError("olderThanDays must be a non-negative number.");
+    }
+    const dryRun = input.dryRun ?? true;
+    const now = this.deps.clock.now();
+    const cutoff = new Date(now.getTime() - olderThanDays * 86_400_000).toISOString();
+    const archived = await this.deps.store.listArchived(cutoff, input.scope, input.projectKey);
+    const requested =
+      input.ids === undefined || input.ids.length === 0 ? undefined : new Set(input.ids);
+    const candidates = archived
+      .filter((skill) => requested === undefined || requested.has(skill.id))
+      .map((skill): SkillCleanupCandidate => {
+        const updatedAt = Date.parse(skill.updatedAt);
+        return {
+          id: skill.id,
+          name: skill.name,
+          scope: skill.scope,
+          ...(skill.projectKey === undefined ? {} : { projectKey: skill.projectKey }),
+          status: "archived",
+          ...(skill.archivedPath === undefined ? {} : { archivedPath: skill.archivedPath }),
+          updatedAt: skill.updatedAt,
+          ageDays: Number.isFinite(updatedAt)
+            ? Math.floor((now.getTime() - updatedAt) / 86_400_000)
+            : 0,
+        };
+      });
+
+    if (dryRun) {
+      return { dryRun, olderThanDays, candidates, removed: [] };
+    }
+
+    const removed: string[] = [];
+    for (const candidate of candidates) {
+      if (candidate.archivedPath !== undefined) {
+        await this.deps.projection.remove(candidate.archivedPath);
+      }
+      await this.deps.store.delete(candidate.id);
+      removed.push(candidate.id);
+    }
+    return { dryRun, olderThanDays, candidates, removed };
+  }
+
   lint(content: string): SkillLintIssue[] {
     return [...lintSkillContent(content).issues];
   }
@@ -477,9 +556,9 @@ export class SkillService {
         updatedAt: now,
       });
     }
-    await this.deps.store.archive(target.id, now);
+    await this.deps.store.archive(target.id, now, archivedPath);
     await this.deps.proposals.markApplied(proposal.id, now, revision);
-    return { ...target, status: "archived", updatedAt: now, path: archivedPath };
+    return { ...target, status: "archived", updatedAt: now, archivedPath };
   }
 
   private async applyMerge(proposal: LearningProposal, now: string): Promise<Skill> {

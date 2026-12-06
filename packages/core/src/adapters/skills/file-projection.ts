@@ -1,4 +1,4 @@
-import { mkdir, rename, unlink, writeFile } from "node:fs/promises";
+import { mkdir, rename, rmdir, unlink, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import type { SkillProjection } from "../../ports/skills.js";
 
@@ -38,7 +38,18 @@ export class FileSkillProjection implements SkillProjection {
         throw error;
       }
     });
+    await removeEmptyDirectory(dirname(target));
     return archived;
+  }
+
+  async remove(path: string): Promise<void> {
+    const target = this.assertAbsolute(path);
+    await unlink(target).catch((error: unknown) => {
+      if (!isMissingFile(error)) {
+        throw error;
+      }
+    });
+    await removeEmptyDirectory(dirname(target));
   }
 
   private assertAbsolute(path: string): string {
@@ -56,4 +67,30 @@ function isMissingFile(error: unknown): boolean {
     "code" in error &&
     (error as { readonly code?: unknown }).code === "ENOENT"
   );
+}
+
+function isNotEmptyDirectory(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { readonly code?: unknown }).code === "ENOTEMPTY"
+  );
+}
+
+async function removeEmptyDirectory(path: string): Promise<void> {
+  await rmdir(path).catch((error: unknown) => {
+    if (
+      !isMissingFile(error) &&
+      !isNotEmptyDirectory(error) &&
+      !(
+        typeof error === "object" &&
+        error !== null &&
+        "code" in error &&
+        (error as { readonly code?: unknown }).code === "ENOTDIR"
+      )
+    ) {
+      throw error;
+    }
+  });
 }

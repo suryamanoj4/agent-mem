@@ -777,6 +777,40 @@ function registerTools(
     });
 
     editor.add({
+      name: "skill_cleanup",
+      description:
+        "Clean up archived managed skills and their archived files. Active skills are never deleted. Defaults to a dry run.",
+      input: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          olderThanDays: { type: "integer", minimum: 0, maximum: 3650 },
+          dryRun: { type: "boolean" },
+          ids: {
+            type: "array",
+            items: { type: "string", minLength: 1 },
+            maxItems: 50,
+          },
+        },
+      } as const,
+      options: { namespace: "agent_mem", codemode: true },
+      execute: async (rawInput) => {
+        const input = rawInput as {
+          olderThanDays?: number;
+          dryRun?: boolean;
+          ids?: string[];
+        };
+        return tool(async () =>
+          runtime.skills.cleanupStale({
+            ...(input.olderThanDays === undefined ? {} : { olderThanDays: input.olderThanDays }),
+            ...(input.dryRun === undefined ? {} : { dryRun: input.dryRun }),
+            ...(input.ids === undefined ? {} : { ids: input.ids }),
+          }),
+        );
+      },
+    });
+
+    editor.add({
       name: "proposal_list",
       description: "List pending memory and skill proposals awaiting user approval.",
       input: {
@@ -1218,6 +1252,27 @@ function registerCommands(
           return;
         }
         const result = await runtime.skills.proposeArchive({ skillId: id, source: "user" });
+        await respond(context, String(invocation.sessionID), JSON.stringify(result, null, 2));
+      },
+    });
+
+    editor.add({
+      name: "skill-cleanup",
+      description:
+        "List or remove archived managed skills. Usage: /skill-cleanup [apply] [olderThanDays] [ids...]",
+      execute: async (invocation) => {
+        const tokens = invocation.prompt.text.trim().split(/\s+/).filter(Boolean);
+        const apply = tokens[0] === "apply";
+        const rest = apply ? tokens.slice(1) : tokens;
+        const requestedDays = Number(rest[0]);
+        const hasDays = Number.isFinite(requestedDays) && rest[0] !== undefined;
+        const olderThanDays = hasDays ? requestedDays : 30;
+        const ids = hasDays ? rest.slice(1) : rest;
+        const result = await runtime.skills.cleanupStale({
+          olderThanDays,
+          dryRun: !apply,
+          ...(ids.length === 0 ? {} : { ids }),
+        });
         await respond(context, String(invocation.sessionID), JSON.stringify(result, null, 2));
       },
     });

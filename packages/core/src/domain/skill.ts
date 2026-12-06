@@ -41,6 +41,7 @@ export interface Skill {
   readonly scope: SkillScope;
   readonly projectKey?: string;
   readonly path: string;
+  readonly archivedPath?: string;
   readonly name: string;
   readonly description: string;
   readonly version: number;
