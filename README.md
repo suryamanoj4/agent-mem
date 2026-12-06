@@ -84,6 +84,22 @@ npm run lint        # Lint with Biome
 npm run format      # Format with Biome
 ```
 
+## CLI
+
+The CLI adapter shares the same SQLite store as the plugins:
+
+```sh
+node packages/adapter-cli/dist/bin.js status
+node packages/adapter-cli/dist/bin.js memory prefer "Prefer concise answers."
+node packages/adapter-cli/dist/bin.js memory remember "Use npm workspaces." \
+  --scope project --kind convention --project my-repo
+node packages/adapter-cli/dist/bin.js proposals list
+node packages/adapter-cli/dist/bin.js proposals approve <id>
+node packages/adapter-cli/dist/bin.js skills list
+```
+
+Use `--home` or `AGENT_MEM_HOME` to point the CLI at a different agent-mem home.
+
 ## Existing skills
 
 `agent-mem` is compatible with existing `SKILL.md` skills. Skills that are

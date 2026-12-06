@@ -162,6 +162,10 @@ export class MemoryService {
     return this.deps.store.list(scope, projectKey);
   }
 
+  async listAllActive(projectKey?: string): Promise<readonly MemoryEntry[]> {
+    return this.deps.store.listAllActive(projectKey);
+  }
+
   async search(
     query: string,
     options: { scope?: MemoryScope; projectKey?: string; limit?: number } = {},

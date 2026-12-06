@@ -1,26 +1,400 @@
-import { CORE_PACKAGE_NAME } from "@agent-mem/core";
+import { randomUUID } from "node:crypto";
+import { mkdirSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import {
+  type AgentMemConfig,
+  CORE_PACKAGE_NAME,
+  ContextAssembler,
+  DecisionService,
+  type DeepPartial,
+  LockService,
+  type MemoryScope,
+  MemoryService,
+  ProposalService,
+  type ProposalStatus,
+  resolveConfig,
+  SkillService,
+} from "@agent-mem/core";
+import { createPrivacyFilter } from "@agent-mem/core/privacy";
+import { FileSkillProjection } from "@agent-mem/core/skills";
+import {
+  createSqliteStores,
+  openSqliteDatabase,
+  type SqliteDatabase,
+} from "@agent-mem/core/sqlite";
 
 export const CLI_ADAPTER_NAME = "@agent-mem/cli";
+
+const MEMORY_SCOPES: readonly MemoryScope[] = ["user", "agent", "project", "workstream"];
+const MEMORY_KINDS = ["preference", "fact", "convention", "lesson", "constraint"] as const;
+const PROPOSAL_STATUSES = [
+  "pending",
+  "approved",
+  "rejected",
+  "applied",
+  "superseded",
+] as const satisfies readonly ProposalStatus[];
 
 export function helpText(): string {
   return [
     "agent-mem",
     "",
     "Usage:",
-    "  agent-mem --version",
-    "  agent-mem --help",
+    "  agent-mem status [--home <dir>] [--project <key>]",
+    "  agent-mem context [--home <dir>] [--project <key>] [--workstream <id>]",
+    "  agent-mem memory list [--scope <scope>] [--project <key>]",
+    "  agent-mem memory search <query> [--scope <scope>] [--project <key>]",
+    "  agent-mem memory prefer <text>",
+    "  agent-mem memory remember <text> [--scope <scope>] [--kind <kind>] [--project <key>]",
+    "  agent-mem memory forget <id>",
+    "  agent-mem proposals list [--status <status>]",
+    "  agent-mem proposals approve <id>",
+    "  agent-mem proposals reject <id>",
+    "  agent-mem skills list [--scope <scope>] [--project <key>]",
+    "  agent-mem skills archive <id>",
+    "  agent-mem init [--home <dir>]",
+    "",
+    "Options:",
+    "  --home <dir>       agent-mem home (default: $AGENT_MEM_HOME or ~/.agent-mem)",
+    "  --project <key>    project key (default: $AGENT_MEM_PROJECT or cwd)",
+    "  --workstream <id>  workstream/session id (default: project key)",
     "",
     `Core: ${CORE_PACKAGE_NAME}`,
     `Adapter: ${CLI_ADAPTER_NAME}`,
   ].join("\n");
 }
 
-export function main(argv: readonly string[]): number {
+interface ParsedArgs {
+  readonly positional: readonly string[];
+  readonly flags: ReadonlyMap<string, string>;
+}
+
+function parseArgs(argv: readonly string[]): ParsedArgs {
+  const positional: string[] = [];
+  const flags = new Map<string, string>();
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === undefined) {
+      continue;
+    }
+    if (!arg.startsWith("--")) {
+      positional.push(arg);
+      continue;
+    }
+    const body = arg.slice(2);
+    const equals = body.indexOf("=");
+    if (equals >= 0) {
+      flags.set(body.slice(0, equals), body.slice(equals + 1));
+      continue;
+    }
+    const next = argv[index + 1];
+    if (next !== undefined && !next.startsWith("--")) {
+      flags.set(body, next);
+      index += 1;
+      continue;
+    }
+    flags.set(body, "true");
+  }
+  return { positional, flags };
+}
+
+function expandHome(input: string): string {
+  return input === "~"
+    ? homedir()
+    : input.startsWith("~/")
+      ? join(homedir(), input.slice(2))
+      : input;
+}
+
+function print(value: unknown): void {
+  process.stdout.write(`${typeof value === "string" ? value : JSON.stringify(value, null, 2)}\n`);
+}
+
+function scopeFlag(
+  flags: ReadonlyMap<string, string>,
+  fallback: MemoryScope = "user",
+): MemoryScope {
+  const value = flags.get("scope") ?? fallback;
+  if (!MEMORY_SCOPES.includes(value as MemoryScope)) {
+    throw new Error(`Unknown memory scope: ${value}`);
+  }
+  return value as MemoryScope;
+}
+
+function projectFlag(flags: ReadonlyMap<string, string>): string {
+  return flags.get("project") ?? process.env.AGENT_MEM_PROJECT ?? process.cwd();
+}
+
+function workstreamFlag(flags: ReadonlyMap<string, string>, projectKey: string): string {
+  return flags.get("workstream") ?? process.env.AGENT_MEM_WORKSTREAM ?? projectKey;
+}
+
+interface CliRuntime {
+  readonly database: SqliteDatabase;
+  readonly home: string;
+  readonly config: AgentMemConfig;
+  readonly memory: MemoryService;
+  readonly decisions: DecisionService;
+  readonly skills: SkillService;
+  readonly proposals: ProposalService;
+  readonly locks: LockService;
+  readonly context: ContextAssembler;
+  close(): void;
+}
+
+function readConfig(home: string): DeepPartial<AgentMemConfig> {
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(join(home, "config.json"), "utf8"));
+    return parsed !== null && typeof parsed === "object"
+      ? (parsed as DeepPartial<AgentMemConfig>)
+      : {};
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+      return {};
+    }
+    throw error;
+  }
+}
+
+async function openRuntime(flags: ReadonlyMap<string, string>): Promise<CliRuntime> {
+  const home = expandHome(flags.get("home") ?? process.env.AGENT_MEM_HOME ?? "~/.agent-mem");
+  mkdirSync(home, { recursive: true });
+  const config = resolveConfig({ ...readConfig(home), home });
+  const database = await openSqliteDatabase(join(home, "agent-mem.db"));
+  const stores = createSqliteStores(database);
+  const privacy = createPrivacyFilter({
+    patterns: config.privacy.patterns,
+    redactSecrets: config.privacy.redactSecrets,
+    blockPromptInjection: config.privacy.blockPromptInjection,
+  });
+  const clock = { now: () => new Date() };
+  const ids = { next: () => randomUUID() };
+
+  return {
+    database,
+    home,
+    config,
+    memory: new MemoryService({
+      store: stores.memory,
+      proposals: stores.proposals,
+      privacy,
+      clock,
+      ids,
+      config,
+    }),
+    decisions: new DecisionService({ store: stores.decisions, privacy }),
+    skills: new SkillService({
+      store: stores.skills,
+      proposals: stores.proposals,
+      projection: new FileSkillProjection({ archiveDir: join(home, "archive", "skills") }),
+      privacy,
+      clock,
+      ids,
+      config,
+    }),
+    proposals: new ProposalService({ store: stores.proposals, clock }),
+    locks: new LockService({ store: stores.locks, clock, config }),
+    context: new ContextAssembler({
+      memory: stores.memory,
+      decisions: stores.decisions,
+      locks: stores.locks,
+      snapshots: stores.snapshots,
+      skills: stores.skills,
+      privacy,
+      clock,
+      config,
+    }),
+    close: () => database.close(),
+  };
+}
+
+async function applyProposal(runtime: CliRuntime, id: string): Promise<unknown> {
+  const proposal = await runtime.proposals.get(id);
+  if (proposal === undefined) {
+    throw new Error(`Proposal not found: ${id}`);
+  }
+  const approved = await runtime.proposals.approve(id);
+  if (proposal.kind.startsWith("memory_")) {
+    return runtime.memory.applyProposal(approved);
+  }
+  if (proposal.kind.startsWith("skill_")) {
+    return runtime.skills.applyProposal(approved);
+  }
+  throw new Error(`Unsupported proposal kind: ${proposal.kind}`);
+}
+
+async function run(runtime: CliRuntime, argv: readonly string[]): Promise<number> {
+  const { positional, flags } = parseArgs(argv);
+  const [command, subcommand, ...rest] = positional;
+  const projectKey = projectFlag(flags);
+
+  switch (command) {
+    case "init": {
+      print({ home: runtime.home, database: join(runtime.home, "agent-mem.db") });
+      return 0;
+    }
+    case "status": {
+      const [memory, pending, skills] = await Promise.all([
+        runtime.memory.listAllActive(projectKey),
+        runtime.proposals.listPending(),
+        runtime.skills.list(),
+      ]);
+      print({
+        home: runtime.home,
+        projectKey,
+        memory: memory.length,
+        pendingProposals: pending.length,
+        managedSkills: skills.length,
+      });
+      return 0;
+    }
+    case "context": {
+      const workstream = workstreamFlag(flags, projectKey);
+      const snapshot = await runtime.context.assemble({
+        hostSessionId: workstream,
+        agent: "cli",
+        projectKey,
+        workstreamSessionId: workstream,
+        scopeKey: `worktree:${projectKey}`,
+        refresh: true,
+      });
+      print(snapshot.renderedText);
+      return 0;
+    }
+    case "memory": {
+      const text = rest.join(" ").trim();
+      if (subcommand === "list") {
+        const scope = scopeFlag(flags);
+        const entries = await runtime.memory.list(scope, projectKey);
+        print(entries);
+        return 0;
+      }
+      if (subcommand === "search") {
+        if (text.length === 0) {
+          throw new Error("Usage: agent-mem memory search <query>");
+        }
+        print(await runtime.memory.search(text, { projectKey }));
+        return 0;
+      }
+      if (subcommand === "prefer") {
+        if (text.length === 0) {
+          throw new Error("Usage: agent-mem memory prefer <text>");
+        }
+        print(
+          await runtime.memory.remember({
+            scope: "user",
+            kind: "preference",
+            content: text,
+            source: "user",
+          }),
+        );
+        return 0;
+      }
+      if (subcommand === "remember") {
+        if (text.length === 0) {
+          throw new Error("Usage: agent-mem memory remember <text>");
+        }
+        const scope = scopeFlag(flags);
+        const kindValue = flags.get("kind") ?? "fact";
+        if (!MEMORY_KINDS.includes(kindValue as (typeof MEMORY_KINDS)[number])) {
+          throw new Error(`Unknown memory kind: ${kindValue}`);
+        }
+        print(
+          await runtime.memory.remember({
+            scope,
+            kind: kindValue as (typeof MEMORY_KINDS)[number],
+            content: text,
+            source: "user",
+            ...(scope === "project" ? { projectKey } : {}),
+            ...(scope === "workstream" ? { sessionId: workstreamFlag(flags, projectKey) } : {}),
+          }),
+        );
+        return 0;
+      }
+      if (subcommand === "forget") {
+        const id = rest[0];
+        if (id === undefined) {
+          throw new Error("Usage: agent-mem memory forget <id>");
+        }
+        await runtime.memory.archive(id);
+        print({ archived: id });
+        return 0;
+      }
+      throw new Error(`Unknown memory command: ${subcommand ?? ""}`);
+    }
+    case "proposals": {
+      if (subcommand === "list") {
+        const status = flags.get("status");
+        if (
+          status !== undefined &&
+          !PROPOSAL_STATUSES.includes(status as (typeof PROPOSAL_STATUSES)[number])
+        ) {
+          throw new Error(`Unknown proposal status: ${status}`);
+        }
+        print(await runtime.proposals.list(status as ProposalStatus | undefined));
+        return 0;
+      }
+      const id = rest[0];
+      if (id === undefined) {
+        throw new Error("Usage: agent-mem proposals approve|reject <id>");
+      }
+      if (subcommand === "approve") {
+        print(await applyProposal(runtime, id));
+        return 0;
+      }
+      if (subcommand === "reject") {
+        print(await runtime.proposals.reject(id));
+        return 0;
+      }
+      throw new Error(`Unknown proposals command: ${subcommand ?? ""}`);
+    }
+    case "skills": {
+      if (subcommand === "list") {
+        const scope = flags.get("scope");
+        print(
+          await runtime.skills.list(
+            scope === "global" || scope === "project" ? scope : undefined,
+            projectKey,
+          ),
+        );
+        return 0;
+      }
+      if (subcommand === "archive") {
+        const id = rest[0];
+        if (id === undefined) {
+          throw new Error("Usage: agent-mem skills archive <id>");
+        }
+        print(await runtime.skills.proposeArchive({ skillId: id, source: "user" }));
+        return 0;
+      }
+      throw new Error(`Unknown skills command: ${subcommand ?? ""}`);
+    }
+    default:
+      print(helpText());
+      return command === undefined || command === "help" ? 0 : 1;
+  }
+}
+
+export async function main(argv: readonly string[]): Promise<number> {
   if (argv.includes("--version") || argv.includes("-v")) {
     process.stdout.write("0.0.0\n");
     return 0;
   }
+  if (argv.length === 0 || argv.includes("--help") || argv.includes("-h")) {
+    process.stdout.write(`${helpText()}\n`);
+    return 0;
+  }
 
-  process.stdout.write(`${helpText()}\n`);
-  return 0;
+  let runtime: CliRuntime | undefined;
+  try {
+    runtime = await openRuntime(parseArgs(argv).flags);
+    return await run(runtime, argv);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    process.stderr.write(`agent-mem: ${message}\n`);
+    return 1;
+  } finally {
+    runtime?.close();
+  }
 }

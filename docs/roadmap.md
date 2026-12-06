@@ -9,8 +9,9 @@ This is a delivery sequence, not a promise of dates.
   idle review, external skill indexing, model-assisted review, review-driven
   managed skill proposals, compaction digests, and fork snapshot inheritance
   are in place.
-- Phase 5 has not started. The CLI adapter is still a scaffold, and no legacy
-  database importer exists yet.
+- Phase 5 is in progress: the generic CLI adapter now supports status, context,
+  memory, proposal approval, and managed-skill administration. No legacy
+  database importer or second host adapter exists yet.
 
 ## Phase 0 — Fresh foundation
 
