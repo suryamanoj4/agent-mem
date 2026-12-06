@@ -1,0 +1,50 @@
+# Roadmap
+
+This is a delivery sequence, not a promise of dates.
+
+## Phase 0 — Fresh foundation
+
+- Reset repository history and remove the legacy Go/MCP implementation.
+- Establish the TypeScript workspace, CI, license, and contribution files.
+- Document the architecture and decision records.
+
+## Phase 1 — Core domain and storage
+
+- Decision, memory, skill, proposal, review, snapshot, and lock entities.
+- SQLite adapter with migrations, FTS5, WAL, and atomic lock acquisition.
+- Privacy policy and secret redaction in the write path.
+- Conformance tests and schema fixtures.
+
+## Phase 2 — Application services
+
+- `DecisionService` for workstream decisions.
+- `MemoryService` with budgets, deduplication, patching, and revisions.
+- `SkillService` for managed skills, revisions, and linting.
+- `LearningService` with proposal/approval state machine.
+- `ContextAssembler` with trust labels and frozen snapshots.
+
+## Phase 3 — OpenCode adapter
+
+- Actor and workstream identity from host context.
+- Namespaced memory tools.
+- `session.context` injection.
+- Commands for status, proposals, approval, refresh, and binding.
+- Managed skill registration.
+- No model-supplied actor IDs.
+
+## Phase 4 — Lifecycle and learning
+
+- Lock guard for edit/write/patch.
+- Activity logging and lock heartbeat.
+- Compaction digest.
+- Idle nudges and review scheduling.
+- Heuristic review, then optional model-assisted review.
+- Approval UI and audit/rollback.
+
+## Phase 5 — Portability and polish
+
+- Generic CLI adapter.
+- Additional host adapters.
+- RPC/UI surfaces for proposal review.
+- Import from legacy decision databases.
+- Optional external user-model providers.

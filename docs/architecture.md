@@ -1,0 +1,283 @@
+# Architecture
+
+## Goal
+
+Give any coding-agent harness a durable, local memory layer with three distinct
+kinds of memory and an approval-first learning loop.
+
+The core is host-agnostic. OpenCode is the first adapter, not the architecture.
+Other harnesses can use a CLI adapter or a future native adapter without changing
+the core.
+
+## Non-goals
+
+- Syncing memory between machines in v1.
+- Storing full conversation transcripts by default.
+- Silently rewriting repository instruction files such as `AGENTS.md`.
+- Replacing the host's own session history.
+- Running an LLM in the background without explicit configuration and cost
+  controls.
+
+## Memory planes
+
+| Plane        | Entity             | Nature                                         |
+| ------------ | ------------------ | ---------------------------------------------- |
+| Episodic     | `Decision`         | Append-only record of what happened and why    |
+| Semantic     | `MemoryEntry`      | Small, curated current beliefs and preferences |
+| Procedural   | `Skill`            | Reusable `SKILL.md` workflow                   |
+| Change       | `LearningProposal` | A proposed mutation awaiting approval          |
+| Context      | `ContextSnapshot`  | Exactly what was injected into a session       |
+| Coordination | `Lock`             | Temporary file/worktree ownership              |
+
+A decision is not a memory entry. A memory entry is not a skill. Promotion from
+one plane to another is an explicit learning action.
+
+## Memory scopes
+
+| Scope        | Visibility          | Default write policy                  |
+| ------------ | ------------------- | ------------------------------------- |
+| `user`       | All projects        | User or approved proposal             |
+| `global`     | All projects        | Agent proposal; approval configurable |
+| `project`    | Matching project    | Agent proposal; approval configurable |
+| `workstream` | Matching workstream | Agent decisions/notes                 |
+
+Rendering precedence:
+
+1. Explicit current user instruction.
+2. Project instructions already in the host prompt.
+3. User memory.
+4. Project memory.
+5. Global agent memory.
+6. Workstream decisions.
+7. On-demand search results.
+
+Conflicts are surfaced, not silently merged. `supersedes_id` records intentional
+replacement.
+
+## Layers
+
+```text
+Host adapter
+  tools, hooks, commands, skills, UI
+
+Application services
+  DecisionService, MemoryService, SkillService, LearningService,
+  ReviewService, ContextAssembler, LockService
+
+Domain
+  entities, value objects, policies
+
+Ports
+  stores, privacy, clock, IDs, projections, doc adapters, review executor
+
+Adapters
+  SQLite, filesystem, host-specific integrations
+```
+
+The domain and application layers must not import host SDKs.
+
+## Context assembly
+
+The context hook renders a bounded, trust-labeled snapshot:
+
+1. User profile.
+2. Project memory.
+3. Global agent memory.
+4. Workstream decisions.
+5. Active locks.
+6. Small usage/proposal note.
+
+Defaults are intentionally small:
+
+| Section              | Budget                       |
+| -------------------- | ---------------------------- |
+| User profile         | ~1,400 chars                 |
+| Global memory        | ~2,200 chars                 |
+| Project memory       | ~3,000 chars                 |
+| Workstream decisions | ~5,000 chars                 |
+| Locks                | ~500 chars                   |
+| Total                | ~8,000 chars plus a hard cap |
+
+Overflow drops the oldest/lowest-priority workstream decisions first. The user
+profile is never silently dropped.
+
+### Frozen snapshots
+
+A snapshot is rendered once per `(host_session_id, agent)` and reused for the
+rest of the session. This preserves the prompt prefix cache and prevents another
+agent's mid-session write from destabilizing the prompt.
+
+- `ContextSnapshot` stores the rendered text and hash.
+- Tool responses show live memory state.
+- A refresh command forces a new snapshot.
+- Compaction receives a short durable digest as a backup.
+- `live` mode is available as an explicit opt-in.
+
+### Trust wrapper
+
+Memory is data, not instructions. The snapshot is wrapped and labeled:
+
+```xml
+<agent_memory version="42" trust="mixed">
+  <user_profile trust="user">...</user_profile>
+  <project_memory trust="approved">...</project_memory>
+  <workstream_decisions trust="untrusted">...</workstream_decisions>
+</agent_memory>
+```
+
+Delimiters are escaped or nonce-protected, control characters are stripped, and
+each section is capped.
+
+## Learning loop
+
+```text
+capture -> classify -> propose -> approve -> apply -> inject -> evaluate
+```
+
+### Capture
+
+Sources:
+
+- Explicit user commands.
+- Explicit correction language ("always", "never", "from now on", "prefer").
+- Repeated successful workflows.
+- Non-trivial error resolutions.
+- Outdated or incomplete skills.
+- Discovered project conventions.
+
+### Classify
+
+| Signal                            | Destination                        |
+| --------------------------------- | ---------------------------------- |
+| Identity, tone, verbosity         | `user` memory                      |
+| Environment, cross-project lesson | `global` memory                    |
+| Repo convention or command        | `project` memory or a doc proposal |
+| Repeatable workflow               | skill proposal                     |
+| What happened                     | decision                           |
+| Secret or transient failure       | nowhere                            |
+
+### Propose and approve
+
+A proposal includes the target, base version/hash, diff or content, evidence,
+confidence, and source. Proposals are deduplicated and become stale if the base
+changed.
+
+Default policy:
+
+| Change                | Default                              |
+| --------------------- | ------------------------------------ |
+| User profile          | Approval required                    |
+| Global/project memory | Approval required; auto-apply opt-in |
+| Skill create/patch    | Approval required                    |
+| Skill archive         | Approval required                    |
+| Repository docs       | Proposal only                        |
+| Decision append       | Automatic when the agent records one |
+
+### Review
+
+Review is behind a `ReviewExecutor` port:
+
+- Heuristic review with no model call.
+- Model-assisted review using a conversation digest.
+- Cheap model, token caps, and run accounting where configured.
+
+The default is `suggest` plus a manual review command. No silent writes.
+
+## Skills
+
+Skills are standard `SKILL.md` documents with progressive disclosure.
+
+- Existing global skills are external/read-only by default.
+- Managed skills live under a dedicated namespace.
+- Every managed skill has a version, content hash, and revision history.
+- Updates are applied atomically and projected into the host's skill registry.
+- Skills are archived, never silently deleted.
+- A lock prevents the learning loop from modifying a protected skill.
+- The linter checks description length, body size, references sprawl, secrets,
+  logs/dates, and duplicated project-instruction content.
+
+## Project instruction files
+
+`AGENTS.md` and equivalent files are human/project-owned. `agent-mem` does not
+write them by default.
+
+- User preferences go to user memory.
+- Agent lessons go to global/project memory.
+- Procedures go to skills.
+- Project conventions can be proposed as a separate diff.
+- If generated instructions are desired, use a dedicated generated file added to
+  the host's instruction configuration, or an explicitly approved managed block.
+
+## Storage
+
+SQLite is the control plane: memory entries, skills, revisions, proposals,
+review runs, snapshots, locks, and audit records.
+
+Markdown is a projection/runtime artifact:
+
+- `USER.md` — optional user-profile projection.
+- `MEMORY.md` — optional agent-memory projection.
+- `SKILL.md` — required runtime artifact for host skill discovery.
+
+SQLite settings:
+
+```sql
+PRAGMA journal_mode = WAL;
+PRAGMA busy_timeout = 5000;
+PRAGMA foreign_keys = ON;
+PRAGMA synchronous = NORMAL;
+```
+
+The SQLite driver is a port:
+
+- `node:sqlite` under Node.
+- `bun:sqlite` under Bun.
+- HTTP adapter only if embedded SQLite is unavailable.
+
+## Concurrency
+
+- Writes use `BEGIN IMMEDIATE`.
+- Locks use an atomic `INSERT ... ON CONFLICT` upsert with expiry.
+- Paths are normalized relative to a canonical worktree.
+- Lock scope is `(worktree, relative_path)`.
+- Tool-call retries use idempotency keys.
+- Memory and proposals use optimistic version checks.
+- A maintenance lease ensures one reviewer/curator at a time.
+- `PRAGMA data_version` invalidates cross-process caches.
+
+## Security and privacy
+
+- Privacy policy runs in the core before every write and before injection.
+- `.mcpignore` compatibility and a memory-specific ignore file.
+- Secret detection and redaction for summaries, diffs, tags, skills, and memory.
+- Prompt-injection scanning, invisible Unicode removal, and length caps.
+- Untrusted memory is clearly labeled and never treated as instructions.
+- User profile writes require user action or approval.
+- Repository docs require an explicit proposal and approval.
+- Audit records support rollback and forgetting.
+
+## Host adapters
+
+An adapter is responsible for:
+
+- Resolving host session, agent, project, worktree, and model identity.
+- Registering tools, hooks, commands, and skills.
+- Injecting the frozen snapshot.
+- Intercepting edit/write/patch for lock enforcement.
+- Capturing activity and review signals.
+- Presenting proposal diffs and approvals.
+
+The core must be usable from a CLI, a plugin host, or an embedded SDK.
+
+## V1 scope
+
+- Embedded TypeScript core.
+- SQLite storage.
+- OpenCode adapter.
+- Generic CLI adapter.
+- Decisions, memory, proposals, skills, and frozen context.
+- Manual approval flows.
+- Optional model-assisted review behind configuration.
+
+MCP and the legacy Go implementation are not part of v1. A compatibility adapter
+can be added later if a target harness requires one.
