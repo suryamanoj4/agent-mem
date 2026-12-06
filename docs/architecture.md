@@ -111,6 +111,7 @@ agent's mid-session write from destabilizing the prompt.
 - Tool responses show live memory state.
 - A refresh command forces a new snapshot.
 - Compaction receives a short durable digest as a backup.
+- A fork inherits the parent's snapshot; locks are not copied.
 - `live` mode is available as an explicit opt-in.
 
 ### Trust wrapper

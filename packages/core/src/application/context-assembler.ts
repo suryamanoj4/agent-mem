@@ -184,6 +184,32 @@ export class ContextAssembler {
     return this.deps.snapshots.get(hostSessionId, agent);
   }
 
+  /**
+   * A fork starts from the same frozen context as its parent. Copying the
+   * rendered snapshot keeps the child's prompt stable and avoids re-reading
+   * memory that the parent was already working from. Locks are intentionally
+   * not copied; they remain owned by the parent session.
+   */
+  async fork(
+    parentHostSessionId: string,
+    childHostSessionId: string,
+    agent: string,
+  ): Promise<ContextSnapshot | undefined> {
+    const parent = await this.deps.snapshots.get(parentHostSessionId, agent);
+    if (parent === undefined) {
+      return undefined;
+    }
+    const now = this.deps.clock.now().toISOString();
+    const { refreshedAt: _refreshedAt, ...rest } = parent;
+    const child: ContextSnapshot = {
+      ...rest,
+      hostSessionId: childHostSessionId,
+      createdAt: now,
+    };
+    await this.deps.snapshots.save(child);
+    return child;
+  }
+
   private addMemorySection(
     sections: Section[],
     key: string,

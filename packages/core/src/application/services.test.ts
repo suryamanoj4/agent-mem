@@ -223,6 +223,24 @@ describe("context assembler", () => {
     expect(refreshed.renderedText).toContain("Prefer TypeScript.");
   });
 
+  it("forks the parent's frozen snapshot into the child session", async () => {
+    const { memory, context } = services();
+    await memory.remember({
+      scope: "user",
+      kind: "preference",
+      content: "Prefer short answers.",
+      source: "user",
+    });
+    const parent = await context.assemble({ hostSessionId: "host-parent", agent: "build" });
+
+    const child = await context.fork("host-parent", "host-child", "build");
+
+    expect(child?.hostSessionId).toBe("host-child");
+    expect(child?.renderedText).toBe(parent.renderedText);
+    expect(child?.renderedHash).toBe(parent.renderedHash);
+    expect(await context.current("host-child", "build")).toEqual(child);
+  });
+
   it("labels user and workstream content with different trust levels", async () => {
     const { memory, decisions, context } = services();
     await memory.remember({
