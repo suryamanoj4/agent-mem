@@ -88,7 +88,7 @@ export class ContextAssembler {
         entry.scope === "workstream" &&
         (input.workstreamSessionId === undefined || entry.sessionId === input.workstreamSessionId),
     );
-    const skills = await this.deps.skills.list();
+    const skills = await this.deps.skills.list(undefined, input.projectKey);
     const externalSkills = input.externalSkills ?? [];
     const decisions =
       input.workstreamSessionId === undefined

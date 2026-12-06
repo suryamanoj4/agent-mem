@@ -4,6 +4,7 @@ import type {
   DecisionType,
   ExternalSkillSummary,
   SkillChangeResult,
+  SkillMergeResult,
 } from "@agent-mem/core";
 import { Plugin } from "@opencode/plugin";
 import {
@@ -60,15 +61,31 @@ async function skillChange(
 ): Promise<ToolResult> {
   return tool(async () => {
     const result = await run();
-    if (result.status === "applied") {
-      try {
-        await context.skill.reload();
-      } catch {
-        // The file is written; the host may still pick it up on the next scan.
-      }
-    }
+    await reloadSkillWhenApplied(context, result.status === "applied");
     return result;
   });
+}
+
+async function skillMerge(
+  context: OpenCodeContext,
+  run: () => Promise<SkillMergeResult>,
+): Promise<ToolResult> {
+  return tool(async () => {
+    const result = await run();
+    await reloadSkillWhenApplied(context, result.status === "applied");
+    return result;
+  });
+}
+
+async function reloadSkillWhenApplied(context: OpenCodeContext, applied: boolean): Promise<void> {
+  if (!applied) {
+    return;
+  }
+  try {
+    await context.skill.reload();
+  } catch {
+    // The file is written; the host may still pick it up on the next scan.
+  }
 }
 
 function identityFor(
@@ -674,6 +691,92 @@ function registerTools(
     });
 
     editor.add({
+      name: "skill_learn",
+      description:
+        "Append a learned refinement to a managed skill's separate overlay. The approved base skill is not changed; consolidate later with user approval.",
+      input: {
+        type: "object",
+        additionalProperties: false,
+        required: ["skillId", "content"],
+        properties: {
+          skillId: { type: "string", minLength: 1 },
+          content: { type: "string", minLength: 1, maxLength: 4096 },
+          evidence: { type: "array", items: { type: "string" }, maxItems: 10 },
+          confidence: { type: "number", minimum: 0, maximum: 1 },
+        },
+      } as const,
+      options: { namespace: "agent_mem", codemode: true },
+      execute: async (rawInput, toolContext) => {
+        const input = rawInput as {
+          skillId: string;
+          content: string;
+          evidence?: string[];
+          confidence?: number;
+        };
+        return tool(async () => {
+          const result = await runtime.skills.recordOverlay({
+            skillId: input.skillId,
+            content: input.content,
+            source: "agent",
+            evidence: [`tool call ${String(toolContext.id)}`, ...(input.evidence ?? [])],
+            ...(input.confidence === undefined ? {} : { confidence: input.confidence }),
+          });
+          await reloadSkillWhenApplied(context, true);
+          return result;
+        });
+      },
+    });
+
+    editor.add({
+      name: "skill_overlay",
+      description: "Show the active and historical overlay layers for a managed skill.",
+      input: {
+        type: "object",
+        additionalProperties: false,
+        required: ["skillId"],
+        properties: { skillId: { type: "string", minLength: 1 } },
+      } as const,
+      options: { namespace: "agent_mem", codemode: true },
+      execute: async (rawInput) => {
+        const input = rawInput as { skillId: string };
+        return tool(async () => {
+          const [overlays, effectiveContent] = await Promise.all([
+            runtime.skills.listOverlays(input.skillId),
+            runtime.skills.getEffectiveContent(input.skillId),
+          ]);
+          return { overlays, effectiveContent };
+        });
+      },
+    });
+
+    editor.add({
+      name: "skill_consolidate",
+      description:
+        "Propose promoting a skill overlay into a new approved base skill. The user must approve the skill_merge proposal unless automatic approval is configured.",
+      input: {
+        type: "object",
+        additionalProperties: false,
+        required: ["skillId"],
+        properties: {
+          skillId: { type: "string", minLength: 1 },
+          force: { type: "boolean" },
+        },
+      } as const,
+      options: { namespace: "agent_mem", codemode: true },
+      execute: async (rawInput, toolContext) => {
+        const input = rawInput as { skillId: string; force?: boolean };
+        return skillMerge(context, () =>
+          runtime.skills.proposeMerge({
+            skillId: input.skillId,
+            source: "agent",
+            force: input.force === true,
+            evidence: [`tool call ${String(toolContext.id)}`],
+          }),
+        );
+      },
+    });
+
+    editor.add({
       name: "proposal_list",
       description: "List pending memory and skill proposals awaiting user approval.",
       input: {
@@ -1115,6 +1218,93 @@ function registerCommands(
           return;
         }
         const result = await runtime.skills.proposeArchive({ skillId: id, source: "user" });
+        await respond(context, String(invocation.sessionID), JSON.stringify(result, null, 2));
+      },
+    });
+
+    editor.add({
+      name: "skill-learn",
+      description:
+        "Add a learned refinement to a managed skill overlay without editing the approved base.",
+      execute: async (invocation) => {
+        const prompt = invocation.prompt.text.trim();
+        const separator = prompt.indexOf(" ");
+        if (separator <= 0) {
+          await respond(
+            context,
+            String(invocation.sessionID),
+            "Usage: /skill-learn <skillId> <learned guidance>",
+          );
+          return;
+        }
+        const skillId = prompt.slice(0, separator);
+        const content = prompt.slice(separator + 1).trim();
+        if (content.length === 0) {
+          await respond(
+            context,
+            String(invocation.sessionID),
+            "Usage: /skill-learn <skillId> <learned guidance>",
+          );
+          return;
+        }
+        const result = await runtime.skills.recordOverlay({
+          skillId,
+          content,
+          source: "user",
+          evidence: [`command ${String(invocation.prompt.text.length)} chars`],
+        });
+        try {
+          await context.skill.reload();
+        } catch {
+          // The effective file is written; the host may rescan later.
+        }
+        await respond(context, String(invocation.sessionID), JSON.stringify(result, null, 2));
+      },
+    });
+
+    editor.add({
+      name: "skill-overlay",
+      description: "Show the overlay and effective content for a managed skill.",
+      execute: async (invocation) => {
+        const id = invocation.prompt.text.trim();
+        if (id.length === 0) {
+          await respond(context, String(invocation.sessionID), "Usage: /skill-overlay <id>");
+          return;
+        }
+        const [overlays, effectiveContent] = await Promise.all([
+          runtime.skills.listOverlays(id),
+          runtime.skills.getEffectiveContent(id),
+        ]);
+        await respond(
+          context,
+          String(invocation.sessionID),
+          JSON.stringify({ overlays, effectiveContent }, null, 2),
+        );
+      },
+    });
+
+    editor.add({
+      name: "skill-consolidate",
+      description:
+        "Propose merging a skill overlay into the approved base. Requires user approval by default.",
+      execute: async (invocation) => {
+        const id = invocation.prompt.text.trim();
+        if (id.length === 0) {
+          await respond(context, String(invocation.sessionID), "Usage: /skill-consolidate <id>");
+          return;
+        }
+        const result = await runtime.skills.proposeMerge({
+          skillId: id,
+          source: "user",
+          force: true,
+        });
+        if (result.status === "applied") {
+          try {
+            await context.skill.reload();
+          } catch {
+            // The effective file is written; the host may rescan later.
+          }
+        }
         await respond(context, String(invocation.sessionID), JSON.stringify(result, null, 2));
       },
     });

@@ -293,4 +293,57 @@ describe("context assembler", () => {
 
     expect(snapshot.renderedText).toContain("- global-review: Review code before shipping.");
   });
+
+  it("indexes only global and current-project managed skills", async () => {
+    const { context } = services();
+    const now = new Date().toISOString();
+    const base = {
+      managed: true,
+      version: 1,
+      contentHash: "hash",
+      status: "active" as const,
+      source: "agent" as const,
+      locked: false,
+      successCount: 0,
+      failureCount: 0,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await stores.skills.save({
+      ...base,
+      id: "global-skill",
+      scope: "global",
+      path: "/tmp/global/SKILL.md",
+      name: "global-skill",
+      description: "Available everywhere.",
+    });
+    await stores.skills.save({
+      ...base,
+      id: "project-a-skill",
+      scope: "project",
+      projectKey: "project-a",
+      path: "/tmp/a/SKILL.md",
+      name: "project-a-skill",
+      description: "Only project A.",
+    });
+    await stores.skills.save({
+      ...base,
+      id: "project-b-skill",
+      scope: "project",
+      projectKey: "project-b",
+      path: "/tmp/b/SKILL.md",
+      name: "project-b-skill",
+      description: "Only project B.",
+    });
+
+    const snapshot = await context.assemble({
+      hostSessionId: "host-scope",
+      agent: "build",
+      projectKey: "project-a",
+    });
+
+    expect(snapshot.renderedText).toContain("global-skill");
+    expect(snapshot.renderedText).toContain("project-a-skill");
+    expect(snapshot.renderedText).not.toContain("project-b-skill");
+  });
 });

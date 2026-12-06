@@ -4,6 +4,7 @@ import { DEFAULT_MEMORY_BUDGETS, type MemoryBudget } from "./domain/memory.js";
 
 export type ApprovalMode = "auto" | "always" | "explicit";
 export type ReviewMode = "off" | "suggest" | "auto";
+export type SkillOverlayMode = "off" | "auto";
 
 export interface ApprovalConfig {
   /** `explicit` applies direct user writes immediately; `always` gates all writes. */
@@ -11,6 +12,16 @@ export interface ApprovalConfig {
   readonly agent: ApprovalMode;
   readonly project: ApprovalMode;
   readonly skills: ApprovalMode;
+}
+
+export interface SkillLearningConfig {
+  /** Overlays are reversible, but can be disabled globally. */
+  readonly overlay: SkillOverlayMode;
+  readonly overlayMaxChars: number;
+  /** Consolidation needs this many evidence entries unless forced by a user. */
+  readonly consolidationMinEvidence: number;
+  /** Minimum overlay age before a consolidation proposal is considered ready. */
+  readonly consolidationMinAgeSeconds: number;
 }
 
 export interface ContextConfig {
@@ -43,6 +54,7 @@ export interface AgentMemConfig {
   readonly memory: MemoryBudget;
   readonly context: ContextConfig;
   readonly approval: ApprovalConfig;
+  readonly skills: SkillLearningConfig;
   readonly locks: LockConfig;
   readonly privacy: PrivacyConfig;
   readonly review: ReviewConfig;
@@ -63,6 +75,12 @@ export const DEFAULT_AGENT_MEM_CONFIG: AgentMemConfig = {
     agent: "always",
     project: "always",
     skills: "always",
+  },
+  skills: {
+    overlay: "auto",
+    overlayMaxChars: 4_096,
+    consolidationMinEvidence: 3,
+    consolidationMinAgeSeconds: 86_400,
   },
   locks: {
     mode: "advisory",
@@ -95,6 +113,7 @@ export function resolveConfig(partial: DeepPartial<AgentMemConfig> = {}): AgentM
     memory,
     context: { ...DEFAULT_AGENT_MEM_CONFIG.context, ...partial.context },
     approval: { ...DEFAULT_AGENT_MEM_CONFIG.approval, ...partial.approval },
+    skills: { ...DEFAULT_AGENT_MEM_CONFIG.skills, ...partial.skills },
     locks: { ...DEFAULT_AGENT_MEM_CONFIG.locks, ...partial.locks },
     privacy: { ...DEFAULT_AGENT_MEM_CONFIG.privacy, ...partial.privacy },
     review: { ...DEFAULT_AGENT_MEM_CONFIG.review, ...partial.review },

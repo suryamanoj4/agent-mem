@@ -154,6 +154,8 @@ Sources:
 | Environment, cross-project lesson | `agent` memory                     |
 | Repo convention or command        | `project` memory or a doc proposal |
 | Repeatable workflow               | skill proposal                     |
+| Improvement to an existing skill  | skill overlay update               |
+| Proven overlay                    | `skill_merge` proposal             |
 | What happened                     | decision                           |
 | Secret or transient failure       | nowhere                            |
 
@@ -170,6 +172,8 @@ Default policy:
 | User profile          | Explicit user statement may apply; agent proposals ask |
 | Global/project memory | Approval required; auto-apply opt-in                   |
 | Skill create/patch    | Approval required; auto-apply opt-in                   |
+| Skill overlay update  | Automatic when overlays are enabled; base is unchanged |
+| Skill overlay merge   | Approval required; auto-apply opt-in                   |
 | Skill archive         | Approval required                                      |
 | Repository docs       | Proposal only                                          |
 | Decision append       | Automatic when the agent records one                   |
@@ -198,6 +202,29 @@ Skills are standard `SKILL.md` documents with progressive disclosure.
   description length, body size, and unfinished markers. Privacy inspection
   handles secrets and prompt injection before linting.
 
+### Layered skill upgrades
+
+Managed skills have an immutable approved base and a separate live overlay.
+
+```text
+approved base SKILL.md
+        +
+active overlay (bounded, unverified, no frontmatter)
+        =
+effective SKILL.md loaded by the host
+```
+
+The overlay is where day-to-day learning accumulates. It is reversible, cannot
+change the skill name or description, and is always composed after the base.
+
+When an overlay has enough evidence and age, consolidation builds a merged
+document and creates a `skill_merge` proposal. Approval writes a new base
+version, records a revision, marks the overlay `merged`, and removes the
+unverified markers. Rejected or expired overlays never modify the base.
+
+The SQLite control plane stores overlays in `skill_overlays`; only the generated
+effective `SKILL.md` is projected to the host.
+
 ## Project instruction files
 
 `AGENTS.md` and equivalent files are human/project-owned. `agent-mem` does not
@@ -212,8 +239,8 @@ write them by default.
 
 ## Storage
 
-SQLite is the control plane: memory entries, skills, revisions, proposals,
-review runs, snapshots, locks, and audit records.
+SQLite is the control plane: memory entries, skills, skill overlays, revisions,
+proposals, review runs, snapshots, locks, and audit records.
 
 Markdown is a projection/runtime artifact:
 

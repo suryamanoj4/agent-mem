@@ -133,6 +133,82 @@ describe("CLI adapter", () => {
     await expect(readFile(path, "utf8")).resolves.toContain("Run the checks.");
   });
 
+  it("layers learned refinements and consolidates them only after approval", async () => {
+    const contentFile = join(home, "SKILL.md");
+    await writeFile(
+      contentFile,
+      "---\nname: layered-cli\ndescription: Test layered CLI skills.\n---\n\n## Procedure\n\nRun the checks.\n",
+      "utf8",
+    );
+    const created = await runCli([
+      "skills",
+      "create",
+      "Layered CLI",
+      "Test layered CLI skills.",
+      "--content-file",
+      contentFile,
+      "--home",
+      home,
+    ]);
+    const createProposal = parseJson<{ proposal: { id: string } }>(created.stdout).proposal;
+    await runCli(["proposals", "approve", createProposal.id, "--home", home]);
+
+    const listed = await runCli(["skills", "list", "--home", home]);
+    const skill = parseJson<readonly { id: string; name: string }[]>(listed.stdout).find(
+      (item) => item.name === "Layered CLI",
+    );
+    if (skill === undefined) {
+      throw new Error("expected layered skill");
+    }
+
+    const overlayFile = join(home, "overlay.md");
+    await writeFile(overlayFile, "- Always run `npm run check` before packaging.\n", "utf8");
+    const learned = await runCli([
+      "skills",
+      "learn",
+      skill.id,
+      "--content-file",
+      overlayFile,
+      "--evidence",
+      "cli-live-test",
+      "--home",
+      home,
+    ]);
+    expect(learned.code).toBe(0);
+
+    const layered = await runCli(["skills", "overlay", skill.id, "--home", home]);
+    expect(parseJson<{ effectiveContent: string }>(layered.stdout).effectiveContent).toContain(
+      "Learned refinements (unverified)",
+    );
+
+    const consolidation = await runCli([
+      "skills",
+      "consolidate",
+      skill.id,
+      "--force",
+      "--home",
+      home,
+    ]);
+    expect(consolidation.code).toBe(0);
+    const mergeProposal = parseJson<{ status: string; proposal: { id: string } }>(
+      consolidation.stdout,
+    );
+    expect(mergeProposal.status).toBe("pending_approval");
+    expect(
+      parseJson<{ effectiveContent: string }>(
+        (await runCli(["skills", "overlay", skill.id, "--home", home])).stdout,
+      ).effectiveContent,
+    ).toContain("unverified");
+
+    await runCli(["proposals", "approve", mergeProposal.proposal.id, "--home", home]);
+    const merged = parseJson<{ effectiveContent: string; overlays: readonly { status: string }[] }>(
+      (await runCli(["skills", "overlay", skill.id, "--home", home])).stdout,
+    );
+    expect(merged.effectiveContent).toContain("## Learned refinements");
+    expect(merged.effectiveContent).not.toContain("unverified");
+    expect(merged.overlays[0]?.status).toBe("merged");
+  });
+
   it("imports legacy decisions idempotently and preserves timestamps", async () => {
     const legacyPath = join(home, "legacy.db");
     const legacy = new DatabaseSync(legacyPath);

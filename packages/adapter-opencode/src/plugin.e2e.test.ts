@@ -516,6 +516,48 @@ describe("OpenCode plugin end to end", () => {
     );
     expect(patchedSkills.find((skill) => skill.id === managed?.id)?.version).toBe(2);
 
+    const learned = await callTool<{
+      overlay: { status: string; version: number };
+      effectiveContent: string;
+    }>(harness, "skill_learn", {
+      skillId: managed?.id,
+      content: "- Always check the generated package before publishing.",
+      evidence: ["release smoke test exposed a missing tarball check"],
+    });
+    expect(learned.overlay.status).toBe("active");
+    expect(learned.overlay.version).toBe(1);
+    expect(learned.effectiveContent).toContain("Learned refinements (unverified)");
+    expect(readFileSync(managed?.path ?? "", "utf8")).toContain(
+      "Always check the generated package",
+    );
+
+    const notReady = await callTool<{ status: string }>(harness, "skill_consolidate", {
+      skillId: managed?.id,
+    });
+    expect(notReady.status).toBe("not_ready");
+
+    const merge = await callTool<{ status: string; proposal: { id: string } }>(
+      harness,
+      "skill_consolidate",
+      { skillId: managed?.id, force: true },
+    );
+    expect(merge.status).toBe("pending_approval");
+    await callCommand(harness, "memory-approve", merge.proposal.id);
+
+    const merged = await callTool<{
+      overlays: readonly { status: string }[];
+      effectiveContent: string;
+    }>(harness, "skill_overlay", { skillId: managed?.id });
+    expect(merged.overlays[0]?.status).toBe("merged");
+    expect(merged.effectiveContent).toContain("## Learned refinements");
+    expect(merged.effectiveContent).not.toContain("unverified");
+    expect(merged.effectiveContent).toContain("Always check the generated package");
+    expect(
+      (await callTool<Array<{ id: string; version: number }>>(harness, "skill_list", {})).find(
+        (skill) => skill.id === managed?.id,
+      )?.version,
+    ).toBe(3);
+
     const commandSkill = await callTool<{ status: string; proposal: { id: string } }>(
       harness,
       "skill_create",
@@ -582,11 +624,10 @@ describe("OpenCode plugin end to end", () => {
         confidence: 0.8,
       },
       {
-        kind: "skill_patch",
+        kind: "skill_overlay_add",
         skillId: managed?.id,
-        proposedContent:
-          "---\nname: release-check\ndescription: Verify a release before publishing.\n---\n\n## Procedure\n\nRun the full release checklist.",
-        evidence: ["The checklist changed."],
+        proposedContent: "- Mention the changelog in the release notes.",
+        evidence: ["The user asked for changelog notes."],
         confidence: 0.7,
       },
     ]);
@@ -601,24 +642,25 @@ describe("OpenCode plugin end to end", () => {
     });
     const reviewMemory = pending.find((proposal) => proposal.kind === "memory_add");
     const reviewSkill = pending.find((proposal) => proposal.kind === "skill_create");
-    const reviewPatch = pending.find((proposal) => proposal.kind === "skill_patch");
+    const reviewOverlay = pending.find((proposal) => proposal.kind === "skill_overlay_add");
     expect(reviewMemory).toBeDefined();
     expect(reviewSkill).toBeDefined();
-    expect(reviewPatch).toBeDefined();
+    expect(reviewOverlay).toBeDefined();
 
     await callCommand(harness, "memory-approve", reviewMemory?.id ?? "");
     await callCommand(harness, "memory-approve", reviewSkill?.id ?? "");
-    await callCommand(harness, "memory-approve", reviewPatch?.id ?? "");
-    expect(readFileSync(managed?.path ?? "", "utf8")).toContain("full release checklist");
+    await callCommand(harness, "memory-approve", reviewOverlay?.id ?? "");
+    expect(readFileSync(managed?.path ?? "", "utf8")).toContain("Mention the changelog");
+    expect(readFileSync(managed?.path ?? "", "utf8")).toContain("unverified");
 
     const skillListCommand = await callCommand(harness, "skill-list", "");
     expect(skillListCommand).toContain("release-check");
 
     harness.state.reviewResponse = JSON.stringify([
       {
-        kind: "skill_patch",
+        kind: "skill_overlay_add",
         skillId: "external-release",
-        proposedContent: "---\nname: external-release\n---\n\n## Procedure\n\nDo not write this.",
+        proposedContent: "- Do not write this.",
       },
     ]);
     const externalReview = await callCommand(harness, "memory-review", "");

@@ -59,6 +59,9 @@ export function helpText(): string {
     "  agent-mem skills create <name> <description> --content-file <path> [--scope <scope>]",
     "  agent-mem skills patch <id> --content-file <path>",
     "  agent-mem skills archive <id>",
+    "  agent-mem skills overlay <id>",
+    "  agent-mem skills learn <id> --content-file <path> [--evidence <text>]",
+    "  agent-mem skills consolidate <id> [--force]",
     "  agent-mem import legacy --from <db> [--project <key>] [--dry-run]",
     "  agent-mem setup opencode [--scope global|project] [--local-plugin <dir>]",
     "  agent-mem setup opencode [--package <spec>] [--skip-plugin] [--dry-run]",
@@ -223,6 +226,7 @@ async function openRuntime(flags: ReadonlyMap<string, string>): Promise<CliRunti
     decisions: new DecisionService({ store: stores.decisions, privacy }),
     skills: new SkillService({
       store: stores.skills,
+      overlays: stores.skillOverlays,
       proposals: stores.proposals,
       projection: new FileSkillProjection({ archiveDir: join(home, "archive", "skills") }),
       privacy,
@@ -275,7 +279,7 @@ async function run(runtime: CliRuntime, argv: readonly string[]): Promise<number
       const [memory, pending, skills] = await Promise.all([
         runtime.memory.listAllActive(projectKey),
         runtime.proposals.listPending(),
-        runtime.skills.list(),
+        runtime.skills.list(undefined, projectKey),
       ]);
       print({
         home: runtime.home,
@@ -472,6 +476,50 @@ async function run(runtime: CliRuntime, argv: readonly string[]): Promise<number
           throw new Error("Usage: agent-mem skills archive <id>");
         }
         print(await runtime.skills.proposeArchive({ skillId: id, source: "user" }));
+        return 0;
+      }
+      if (subcommand === "overlay") {
+        const id = rest[0];
+        if (id === undefined) {
+          throw new Error("Usage: agent-mem skills overlay <id>");
+        }
+        const [overlays, effectiveContent] = await Promise.all([
+          runtime.skills.listOverlays(id),
+          runtime.skills.getEffectiveContent(id),
+        ]);
+        print({ overlays, effectiveContent });
+        return 0;
+      }
+      if (subcommand === "learn") {
+        const id = rest[0];
+        if (id === undefined) {
+          throw new Error(
+            "Usage: agent-mem skills learn <id> --content-file <path> [--evidence <text>]",
+          );
+        }
+        const evidence = flags.get("evidence");
+        print(
+          await runtime.skills.recordOverlay({
+            skillId: id,
+            content: readContentFile(flags),
+            source: "user",
+            ...(evidence === undefined ? {} : { evidence: [evidence] }),
+          }),
+        );
+        return 0;
+      }
+      if (subcommand === "consolidate") {
+        const id = rest[0];
+        if (id === undefined) {
+          throw new Error("Usage: agent-mem skills consolidate <id> [--force]");
+        }
+        print(
+          await runtime.skills.proposeMerge({
+            skillId: id,
+            source: "user",
+            force: flags.get("force") === "true",
+          }),
+        );
         return 0;
       }
       throw new Error(`Unknown skills command: ${subcommand ?? ""}`);

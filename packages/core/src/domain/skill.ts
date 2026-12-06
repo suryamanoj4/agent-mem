@@ -4,6 +4,26 @@ export type SkillStatus = "active" | "archived";
 
 export type SkillSource = "user" | "agent" | "review" | "import";
 
+export type SkillOverlayStatus = "active" | "ready" | "merged" | "rejected" | "expired";
+
+export interface SkillOverlay {
+  readonly id: string;
+  readonly skillId: string;
+  readonly version: number;
+  readonly content: string;
+  readonly contentHash: string;
+  readonly status: SkillOverlayStatus;
+  readonly source: SkillSource;
+  readonly confidence: number;
+  readonly evidence: readonly string[];
+  readonly baseVersion: number;
+  readonly baseHash: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly mergedAt?: string;
+  readonly mergedRevisionId?: string;
+}
+
 export interface SkillRevision {
   readonly id: string;
   readonly skillId: string;

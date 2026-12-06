@@ -6,7 +6,9 @@ export type ProposalKind =
   | "memory_remove"
   | "skill_create"
   | "skill_patch"
+  | "skill_overlay_add"
   | "skill_archive"
+  | "skill_merge"
   | "doc_patch";
 
 export type ProposalStatus = "pending" | "approved" | "rejected" | "applied" | "superseded";

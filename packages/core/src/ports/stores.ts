@@ -3,7 +3,7 @@ import type { Decision, DecisionType } from "../domain/decision.js";
 import type { LockMode, WorkspaceLock } from "../domain/lock.js";
 import type { MemoryEntry, MemoryRevision, MemoryScope } from "../domain/memory.js";
 import type { LearningProposal, ProposalStatus } from "../domain/proposal.js";
-import type { Skill, SkillRevision } from "../domain/skill.js";
+import type { Skill, SkillOverlay, SkillOverlayStatus, SkillRevision } from "../domain/skill.js";
 
 export type NewDecision = Omit<Decision, "id" | "timestamp" | "archived"> & {
   readonly timestamp?: string;
@@ -66,6 +66,14 @@ export interface SkillStore {
   archive(id: string, updatedAt: string): Promise<void>;
   saveRevision(revision: SkillRevision): Promise<void>;
   listRevisions(skillId: string): Promise<readonly SkillRevision[]>;
+}
+
+export interface SkillOverlayStore {
+  save(overlay: SkillOverlay): Promise<SkillOverlay>;
+  getById(id: string): Promise<SkillOverlay | undefined>;
+  getActive(skillId: string): Promise<SkillOverlay | undefined>;
+  list(skillId: string, status?: SkillOverlayStatus): Promise<readonly SkillOverlay[]>;
+  nextVersion(skillId: string): Promise<number>;
 }
 
 export interface ProposalStore {

@@ -57,8 +57,9 @@ interface ReviewCandidate {
  * it never executes tools or writes memory directly.
  *
  * Skill proposals are deliberately narrow: a reviewer may create a managed
- * skill or patch a managed skill it was shown. It can never patch an external
- * skill, archive a skill, or write files itself.
+ * skill, append a learned overlay to a managed skill it was shown, or (for
+ * compatibility) patch a managed skill. It can never patch an external skill,
+ * archive a skill, or write files itself.
  */
 export function createOpenCodeReviewExecutor(
   context: OpenCodeContext,
@@ -95,7 +96,8 @@ function buildPrompt(input: ReviewInput): string {
     "Skill rules:",
     "- Propose a skill_create only for a repeatable multi-step procedure that is worth reusing.",
     "- A skill_create must include the full SKILL.md content and a short name and description.",
-    "- Propose a skill_patch only for a managed skill id listed under Managed skills.",
+    "- For an existing managed skill id listed under Managed skills, prefer skill_overlay_add.",
+    "- A skill_overlay_add is a short additional lesson, checklist item, or pitfall. It must not contain frontmatter or replace the approved base.",
     "- Never patch an external skill. External skills are read-only.",
     "- Never propose deleting or archiving a skill; leave that to the user.",
     "- Do not turn one-off task narration into a skill.",
@@ -103,7 +105,7 @@ function buildPrompt(input: ReviewInput): string {
     "Return ONLY a JSON array. Each item must have one of these shapes:",
     '{"kind":"memory_add","scope":"user|project","memoryKind":"preference|fact|convention|lesson|constraint","proposedContent":"...","evidence":["..."],"confidence":0.0}',
     '{"kind":"skill_create","scope":"global|project","name":"...","description":"...","proposedContent":"full SKILL.md","evidence":["..."],"confidence":0.0}',
-    '{"kind":"skill_patch","skillId":"managed-skill-id","proposedContent":"full replacement SKILL.md","evidence":["..."],"confidence":0.0}',
+    '{"kind":"skill_overlay_add","skillId":"managed-skill-id","proposedContent":"short learned guidance without frontmatter","evidence":["..."],"confidence":0.0}',
     "",
     `Agent: ${input.agent}`,
     `Project: ${input.projectKey ?? "(none)"}`,
@@ -221,6 +223,40 @@ async function parseProposals(
         source: "review",
         createdAt,
         metadata: { name, description },
+      });
+      continue;
+    }
+
+    if (kind === "skill_overlay_add") {
+      const skillId = stringValue(candidate.skillId);
+      if (skillId === undefined || content.length > 2_000) {
+        continue;
+      }
+      if (/^---\r?\n/.test(content) || content.includes("<!-- agent-mem:overlay:")) {
+        continue;
+      }
+      const target = await options.resolveManagedSkill?.(skillId);
+      if (target === undefined) {
+        continue;
+      }
+      proposals.push({
+        id: randomUUID(),
+        kind: "skill_overlay_add",
+        scope: target.scope,
+        ...(target.projectKey === undefined ? {} : { projectKey: target.projectKey }),
+        targetType: "skill",
+        targetId: target.id,
+        targetPath: target.path,
+        baseVersion: target.version,
+        baseHash: target.contentHash,
+        proposedContent: content.trim(),
+        diff: `skill_overlay_add: ${target.name}`,
+        evidence,
+        confidence,
+        status: "pending",
+        source: "review",
+        createdAt,
+        metadata: { name: target.name, description: target.description },
       });
       continue;
     }

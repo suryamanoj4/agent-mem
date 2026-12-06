@@ -52,7 +52,7 @@ const managedSkill: ManagedSkillTarget = {
 };
 
 describe("OpenCode review executor", () => {
-  it("parses memory, skill create, and managed skill patch proposals", async () => {
+  it("parses memory, skill create, overlay, and managed skill patch proposals", async () => {
     const context = fakeContext(
       JSON.stringify([
         {
@@ -74,6 +74,13 @@ describe("OpenCode review executor", () => {
           confidence: 0.8,
         },
         {
+          kind: "skill_overlay_add",
+          skillId: "skill-1",
+          proposedContent: "- Run `npm run check` before packaging.",
+          evidence: ["The release checklist changed."],
+          confidence: 0.75,
+        },
+        {
           kind: "skill_patch",
           skillId: "skill-1",
           proposedContent:
@@ -91,7 +98,7 @@ describe("OpenCode review executor", () => {
 
     const result = await executor.review(reviewInput());
 
-    expect(result.proposals).toHaveLength(3);
+    expect(result.proposals).toHaveLength(4);
     expect(result.proposals[0]).toMatchObject({
       kind: "memory_add",
       scope: "user",
@@ -111,6 +118,14 @@ describe("OpenCode review executor", () => {
     });
     expect(result.proposals[1]?.targetId).toBeDefined();
     expect(result.proposals[2]).toMatchObject({
+      kind: "skill_overlay_add",
+      targetId: "skill-1",
+      targetPath: managedSkill.path,
+      baseVersion: 2,
+      baseHash: "abc123",
+      proposedContent: "- Run `npm run check` before packaging.",
+    });
+    expect(result.proposals[3]).toMatchObject({
       kind: "skill_patch",
       targetId: "skill-1",
       targetPath: managedSkill.path,
@@ -119,13 +134,13 @@ describe("OpenCode review executor", () => {
     });
   });
 
-  it("drops patches for unknown or external skills", async () => {
+  it("drops overlay additions for unknown or external skills", async () => {
     const context = fakeContext(
       JSON.stringify([
         {
-          kind: "skill_patch",
+          kind: "skill_overlay_add",
           skillId: "external-skill",
-          proposedContent: "---\nname: external\n---\n",
+          proposedContent: "- Do not write this.",
         },
       ]),
     );
@@ -170,6 +185,7 @@ describe("OpenCode review executor", () => {
       const projection = new MemorySkillProjection();
       const skills = new SkillService({
         store: stores.skills,
+        overlays: stores.skillOverlays,
         proposals: stores.proposals,
         projection,
         privacy: createPrivacyFilter(),

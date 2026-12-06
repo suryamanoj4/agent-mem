@@ -5,6 +5,7 @@ import { SqliteLockStore } from "./lock-store.js";
 import { SqliteMemoryStore } from "./memory-store.js";
 import { configureDatabase, migrate } from "./migrations.js";
 import { SqliteProposalStore } from "./proposal-store.js";
+import { SqliteSkillOverlayStore } from "./skill-overlay-store.js";
 import { SqliteSkillStore } from "./skill-store.js";
 import { SqliteContextSnapshotStore } from "./snapshot-store.js";
 import type { StoreOptions } from "./store-options.js";
@@ -18,6 +19,7 @@ export * from "./memory-store.js";
 export * from "./migrations.js";
 export * from "./proposal-store.js";
 export * from "./row-helpers.js";
+export * from "./skill-overlay-store.js";
 export * from "./skill-store.js";
 export * from "./snapshot-store.js";
 export * from "./store-options.js";
@@ -31,6 +33,7 @@ export interface SqliteStores {
   readonly decisions: SqliteDecisionStore;
   readonly memory: SqliteMemoryStore;
   readonly skills: SqliteSkillStore;
+  readonly skillOverlays: SqliteSkillOverlayStore;
   readonly proposals: SqliteProposalStore;
   readonly snapshots: SqliteContextSnapshotStore;
   readonly locks: SqliteLockStore;
@@ -57,6 +60,7 @@ export function createSqliteStores(
     decisions: new SqliteDecisionStore(database, options),
     memory: new SqliteMemoryStore(database, options),
     skills: new SqliteSkillStore(database),
+    skillOverlays: new SqliteSkillOverlayStore(database),
     proposals: new SqliteProposalStore(database),
     snapshots: new SqliteContextSnapshotStore(database),
     locks: new SqliteLockStore(database),

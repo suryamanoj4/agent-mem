@@ -110,6 +110,7 @@ export async function createOpenCodeRuntime(
     decisions: new DecisionService({ store: stores.decisions, privacy }),
     skills: new SkillService({
       store: stores.skills,
+      overlays: stores.skillOverlays,
       proposals: stores.proposals,
       projection: new FileSkillProjection({ archiveDir: join(home, "archive", "skills") }),
       privacy,

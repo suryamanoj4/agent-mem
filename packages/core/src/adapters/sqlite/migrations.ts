@@ -1,6 +1,6 @@
 import type { SqliteDatabase } from "./driver.js";
 
-export const CURRENT_SCHEMA_VERSION = 2;
+export const CURRENT_SCHEMA_VERSION = 3;
 
 const SCHEMA_V1 = `
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -283,6 +283,36 @@ export function migrate(database: SqliteDatabase, now = new Date().toISOString()
         .prepare("INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (?, ?)")
         .run(2, now);
       database.exec("PRAGMA user_version = 2");
+    }
+    if (from < 3) {
+      database.exec(`
+        CREATE TABLE IF NOT EXISTS skill_overlays (
+          id TEXT PRIMARY KEY,
+          skill_id TEXT NOT NULL REFERENCES skills(id) ON DELETE CASCADE,
+          version INTEGER NOT NULL,
+          content TEXT NOT NULL,
+          content_hash TEXT NOT NULL,
+          status TEXT NOT NULL CHECK (status IN ('active', 'ready', 'merged', 'rejected', 'expired')),
+          source TEXT NOT NULL CHECK (source IN ('user', 'agent', 'review', 'import')),
+          confidence REAL NOT NULL DEFAULT 0.5,
+          evidence TEXT NOT NULL DEFAULT '[]',
+          base_version INTEGER NOT NULL,
+          base_hash TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          merged_at TEXT,
+          merged_revision_id TEXT
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS skill_overlays_active
+          ON skill_overlays (skill_id)
+          WHERE status IN ('active', 'ready');
+        CREATE INDEX IF NOT EXISTS skill_overlays_skill
+          ON skill_overlays (skill_id, created_at DESC);
+      `);
+      database
+        .prepare("INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (?, ?)")
+        .run(3, now);
+      database.exec("PRAGMA user_version = 3");
     }
     database.exec("COMMIT");
   } catch (error) {

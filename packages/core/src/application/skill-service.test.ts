@@ -59,6 +59,7 @@ function makeSkills(approvalSkills: "auto" | "always" | "explicit" = "always") {
   const config = resolveConfig({ approval: { skills: approvalSkills } });
   return new SkillService({
     store: stores.skills,
+    overlays: stores.skillOverlays,
     proposals: stores.proposals,
     projection,
     privacy: createPrivacyFilter(),
@@ -214,5 +215,188 @@ describe("skill service", () => {
     expect(projection.archived.get(`${created.skill.path}.archived`)).toBe(
       "# Archive\n\nKeep a copy.",
     );
+  });
+
+  it("keeps learned refinements in a separate overlay until consolidation is approved", async () => {
+    const skills = makeSkills("auto");
+    const gate = new SkillService({
+      store: stores.skills,
+      overlays: stores.skillOverlays,
+      proposals: stores.proposals,
+      projection,
+      privacy: createPrivacyFilter(),
+      clock,
+      ids,
+      config: resolveConfig({ approval: { skills: "always" } }),
+    });
+    const proposals = new ProposalService({ store: stores.proposals, clock });
+    const created = await skills.proposeCreate({
+      scope: "global",
+      path: "/tmp/agent-mem/skills/layered/SKILL.md",
+      name: "layered",
+      description: "Test layered learning.",
+      content:
+        "---\nname: layered\ndescription: Test layered learning.\n---\n\n# Layered\n\nBase procedure.",
+      source: "agent",
+    });
+    if (created.status !== "applied") {
+      throw new Error("expected an applied skill");
+    }
+    const base = await skills.getContent(created.skill.id);
+
+    const first = await skills.recordOverlay({
+      skillId: created.skill.id,
+      content: "- Run `npm run check` before packaging.",
+      source: "agent",
+      evidence: ["session-1"],
+    });
+    expect(first.overlay.status).toBe("active");
+    expect(first.overlay.version).toBe(1);
+    expect(projection.files.get(created.skill.path)).toContain("Learned refinements (unverified)");
+    expect(projection.files.get(created.skill.path)).toContain("npm run check");
+    expect(await skills.getContent(created.skill.id)).toBe(base);
+
+    await skills.recordOverlay({
+      skillId: created.skill.id,
+      content: "- If the package version is unchanged, ask the user.",
+      source: "agent",
+      evidence: ["session-2"],
+    });
+    await skills.recordOverlay({
+      skillId: created.skill.id,
+      content: "- Never publish from a dirty worktree.",
+      source: "agent",
+      evidence: ["session-3"],
+    });
+
+    const active = await skills.getActiveOverlay(created.skill.id);
+    expect(active?.version).toBe(3);
+    await skills.recordOverlay({
+      skillId: created.skill.id,
+      content: "- Never publish from a dirty worktree.",
+      source: "agent",
+      evidence: ["session-3-duplicate"],
+    });
+    expect((await skills.getActiveOverlay(created.skill.id))?.version).toBe(3);
+
+    const notReady = await gate.proposeMerge({
+      skillId: created.skill.id,
+      source: "user",
+    });
+    expect(notReady.status).toBe("not_ready");
+
+    const merge = await gate.proposeMerge({
+      skillId: created.skill.id,
+      source: "user",
+      force: true,
+      evidence: ["explicit user consolidation"],
+    });
+    expect(merge.status).toBe("pending_approval");
+    if (merge.status !== "pending_approval") {
+      throw new Error("expected a pending merge proposal");
+    }
+
+    await proposals.approve(merge.proposal.id);
+    const approved = await proposals.get(merge.proposal.id);
+    if (approved === undefined) {
+      throw new Error("expected an approved merge");
+    }
+    const merged = await skills.applyProposal(approved);
+    expect(merged?.version).toBe(2);
+    expect(await skills.getActiveOverlay(created.skill.id)).toBeUndefined();
+    expect(projection.files.get(created.skill.path)).toContain("## Learned refinements");
+    expect(projection.files.get(created.skill.path)).not.toContain("unverified");
+    expect(await skills.getContent(created.skill.id)).toContain("npm run check");
+    const overlays = await skills.listOverlays(created.skill.id);
+    expect(overlays[0]?.status).toBe("merged");
+  });
+
+  it("rejects overlay frontmatter and carries an overlay through a base patch", async () => {
+    const skills = makeSkills("auto");
+    const created = await skills.proposeCreate({
+      scope: "global",
+      path: "/tmp/agent-mem/skills/carry/SKILL.md",
+      name: "carry",
+      description: "Carry overlay through a base patch.",
+      content: "# Carry\n\nBase.",
+      source: "agent",
+    });
+    if (created.status !== "applied") {
+      throw new Error("expected an applied skill");
+    }
+
+    await expect(
+      skills.recordOverlay({
+        skillId: created.skill.id,
+        content: "---\nname: hijack\n---\n\nBad.",
+        source: "agent",
+      }),
+    ).rejects.toThrow(/frontmatter/);
+
+    await skills.recordOverlay({
+      skillId: created.skill.id,
+      content: "- Learned detail.",
+      source: "agent",
+      evidence: ["session-1"],
+    });
+
+    const patched = await skills.proposePatch({
+      skillId: created.skill.id,
+      content: "# Carry\n\nBase v2.",
+      source: "agent",
+    });
+    expect(patched.status).toBe("applied");
+    expect(projection.files.get(created.skill.path)).toContain("Base v2.");
+    expect(projection.files.get(created.skill.path)).toContain("Learned detail.");
+    const overlay = await skills.getActiveOverlay(created.skill.id);
+    expect(overlay?.baseVersion).toBe(2);
+  });
+
+  it("applies an approved overlay proposal without changing the base skill", async () => {
+    const skills = makeSkills("auto");
+    const proposals = new ProposalService({ store: stores.proposals, clock });
+    const created = await skills.proposeCreate({
+      scope: "global",
+      path: "/tmp/agent-mem/skills/reviewed-overlay/SKILL.md",
+      name: "reviewed-overlay",
+      description: "Apply a reviewed overlay.",
+      content: "---\nname: reviewed-overlay\n---\n\nBase procedure.",
+      source: "agent",
+    });
+    if (created.status !== "applied") {
+      throw new Error("expected an applied skill");
+    }
+    const base = await skills.getContent(created.skill.id);
+    const proposal = await stores.proposals.create({
+      id: "overlay-proposal",
+      kind: "skill_overlay_add",
+      scope: "global",
+      targetType: "skill",
+      targetId: created.skill.id,
+      targetPath: created.skill.path,
+      proposedContent: "- Prefer a clean worktree.",
+      evidence: ["review"],
+      confidence: 0.8,
+      status: "pending",
+      source: "review",
+      createdAt: clock.now().toISOString(),
+    });
+    await proposals.approve(proposal.id);
+    const approved = await proposals.get(proposal.id);
+    if (approved === undefined) {
+      throw new Error("expected an approved proposal");
+    }
+
+    const applied = await skills.applyProposal(approved);
+
+    expect(applied?.id).toBe(created.skill.id);
+    expect(await skills.getActiveOverlay(created.skill.id)).toMatchObject({
+      content: "- Prefer a clean worktree.",
+      status: "active",
+    });
+    expect(await skills.getContent(created.skill.id)).toBe(base);
+    expect(projection.files.get(created.skill.path)).toContain("Learn");
+    expect(projection.files.get(created.skill.path)).toContain("Prefer a clean worktree.");
+    expect((await proposals.get(proposal.id))?.status).toBe("applied");
   });
 });

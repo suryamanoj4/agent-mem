@@ -7,16 +7,16 @@ This is a delivery sequence, not a promise of dates.
 - Phases 0–3 are implemented for the TypeScript core and the OpenCode adapter.
 - Phase 4 is implemented: lock guard, lock heartbeat renewal, activity logging,
   idle review, external skill indexing, model-assisted review, review-driven
-  managed skill proposals, compaction digests, and fork snapshot inheritance
-  are in place.
+  managed skill proposals, layered skill overlays with approval-gated
+  consolidation, compaction digests, and fork snapshot inheritance are in place.
 - Phase 5 is in progress: the generic CLI adapter supports status, context,
   memory, proposal approval, managed-skill administration, an idempotent
   importer for legacy decision databases, and one-command OpenCode setup via
   `install.sh` or `agent-mem setup opencode`. The npm packages are
   publish-ready. A second host adapter is still open.
 - The OpenCode adapter has end-to-end coverage for tools, hooks, commands,
-  memory, decisions, locks, managed skills, review proposals, compaction, fork,
-  and idle behavior.
+  memory, decisions, locks, managed skills, layered overlays and consolidation,
+  review proposals, compaction, fork, and idle behavior.
 
 ## Phase 0 — Fresh foundation
 
@@ -35,7 +35,7 @@ This is a delivery sequence, not a promise of dates.
 
 - `DecisionService` for workstream decisions.
 - `MemoryService` with budgets, deduplication, patching, and revisions.
-- `SkillService` for managed skills, revisions, and linting.
+- `SkillService` for managed skills, revisions, linting, overlays, and merges.
 - `LearningService` with proposal/approval state machine.
 - `ContextAssembler` with trust labels and frozen snapshots.
 
@@ -55,6 +55,7 @@ This is a delivery sequence, not a promise of dates.
 - Compaction digest.
 - Idle nudges and review scheduling.
 - Heuristic review, then optional model-assisted review.
+- Layered skill overlays and approval-gated consolidation.
 - Approval UI and audit/rollback.
 
 ## Phase 5 — Portability and polish

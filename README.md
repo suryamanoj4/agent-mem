@@ -28,7 +28,7 @@ lose user preferences when a session ends or the context is compacted.
 - Cross-session decisions shared between agents and workstreams.
 - A small global user profile that follows the user across projects.
 - Project memory for conventions, commands, and gotchas.
-- Managed skills that improve from experience.
+- Managed skills that improve from experience through a separate overlay layer.
 - Frozen per-session context snapshots, with an explicit refresh path.
 - Approval-first learning: proposals are reviewed before they become memory.
 - A host-agnostic core with adapters for different agent harnesses.
@@ -39,8 +39,9 @@ lose user preferences when a session ends or the context is compacted.
    so the model does not treat it as a command.
 2. **Small and curated beats large and noisy.** Memory budgets are enforced at
    write time.
-3. **Approval is the default.** User memory, project memory, and skills change
-   through proposals.
+3. **Approval is the default for durable change.** User memory, project memory,
+   and approved skill bases change through proposals; reversible skill overlays
+   can accumulate automatically.
 4. **Project instructions are human-owned.** `agent-mem` does not silently write
    `AGENTS.md` or other repository instruction files.
 5. **Stable context wins.** A session gets one frozen snapshot unless the user
@@ -170,6 +171,10 @@ node packages/adapter-cli/dist/bin.js skills list
 node packages/adapter-cli/dist/bin.js skills lint --content-file ./SKILL.md
 node packages/adapter-cli/dist/bin.js skills create "Release check" \
   "Verify release readiness." --content-file ./SKILL.md
+node packages/adapter-cli/dist/bin.js skills learn <id> --content-file ./learned.md \
+  --evidence "release smoke test exposed a missing tarball check"
+node packages/adapter-cli/dist/bin.js skills overlay <id>
+node packages/adapter-cli/dist/bin.js skills consolidate <id>
 node packages/adapter-cli/dist/bin.js import legacy --from ~/.config/agent-broker/decisions.db
 ```
 
@@ -200,6 +205,43 @@ core first. The `publish:all` script does that order for you.
 already configured globally are discovered and treated as external/read-only by
 default. The plugin only writes to its own managed skill namespace unless a skill
 is explicitly opted in for managed upgrades.
+
+## Layered skill upgrades
+
+Managed skills use three layers:
+
+1. **Base** — the approved `SKILL.md`. It is never changed by a learned overlay.
+2. **Overlay** — a separate, bounded layer of unverified refinements. The host
+   loads `base + overlay`, with the base frontmatter and identity unchanged.
+3. **Consolidation** — when the overlay has enough evidence and age, agent-mem
+   creates a `skill_merge` proposal. Approval writes a new base version and
+   archives the overlay.
+
+Use `agent_mem_skill_learn` or `/skill-learn <id> <guidance>` to add a learned
+refinement. `agent_mem_skill_overlay` or `/skill-overlay <id>` shows the layers,
+and `agent_mem_skill_consolidate` or `/skill-consolidate <id>` stages a merge.
+Consolidation is approval-gated by default; even a forced merge remains pending
+until approved.
+
+The defaults are:
+
+- overlay enabled;
+- overlay size capped at 4,096 characters;
+- consolidation needs 3 evidence entries and 24 hours, unless a user forces it;
+- the overlay cannot contain frontmatter, skill identity, or overlay markers.
+
+Configure this under `skills` in `~/.agent-mem/config.json`:
+
+```json
+{
+  "skills": {
+    "overlay": "auto",
+    "overlayMaxChars": 4096,
+    "consolidationMinEvidence": 3,
+    "consolidationMinAgeSeconds": 86400
+  }
+}
+```
 
 ## Contributing
 
