@@ -194,8 +194,9 @@ Skills are standard `SKILL.md` documents with progressive disclosure.
 - Updates are applied atomically and projected into the host's skill registry.
 - Skills are archived, never silently deleted.
 - A lock prevents the learning loop from modifying a protected skill.
-- The linter checks description length, body size, references sprawl, secrets,
-  logs/dates, and duplicated project-instruction content.
+- The linter warns about missing frontmatter, missing standard sections,
+  description length, body size, and unfinished markers. Privacy inspection
+  handles secrets and prompt injection before linting.
 
 ## Project instruction files
 

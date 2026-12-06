@@ -6,4 +6,5 @@ export * from "./learning-service.js";
 export * from "./lock-service.js";
 export * from "./memory-service.js";
 export * from "./proposal-service.js";
+export * from "./skill-lint.js";
 export * from "./skill-service.js";

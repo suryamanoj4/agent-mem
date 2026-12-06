@@ -96,6 +96,7 @@ node packages/adapter-cli/dist/bin.js memory remember "Use npm workspaces." \
 node packages/adapter-cli/dist/bin.js proposals list
 node packages/adapter-cli/dist/bin.js proposals approve <id>
 node packages/adapter-cli/dist/bin.js skills list
+node packages/adapter-cli/dist/bin.js skills lint --content-file ./SKILL.md
 node packages/adapter-cli/dist/bin.js skills create "Release check" \
   "Verify release readiness." --content-file ./SKILL.md
 ```

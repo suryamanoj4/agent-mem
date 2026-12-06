@@ -52,6 +52,7 @@ export function helpText(): string {
     "  agent-mem proposals approve <id>",
     "  agent-mem proposals reject <id>",
     "  agent-mem skills list [--scope <scope>] [--project <key>]",
+    "  agent-mem skills lint --content-file <path>",
     "  agent-mem skills create <name> <description> --content-file <path> [--scope <scope>]",
     "  agent-mem skills patch <id> --content-file <path>",
     "  agent-mem skills archive <id>",
@@ -286,7 +287,10 @@ async function run(runtime: CliRuntime, argv: readonly string[]): Promise<number
       const text = rest.join(" ").trim();
       if (subcommand === "list") {
         const scope = scopeFlag(flags);
-        const entries = await runtime.memory.list(scope, projectKey);
+        const entries = await runtime.memory.list(
+          scope,
+          scope === "project" ? projectKey : undefined,
+        );
         print(entries);
         return 0;
       }
@@ -379,6 +383,11 @@ async function run(runtime: CliRuntime, argv: readonly string[]): Promise<number
           ),
         );
         return 0;
+      }
+      if (subcommand === "lint") {
+        const issues = runtime.skills.lint(readContentFile(flags));
+        print({ issues, valid: !issues.some((issue) => issue.severity === "error") });
+        return issues.some((issue) => issue.severity === "error") ? 1 : 0;
       }
       if (subcommand === "create") {
         const name = rest[0];

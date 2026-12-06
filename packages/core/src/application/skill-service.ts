@@ -7,6 +7,7 @@ import type { ProposalStore, SkillStore } from "../ports/stores.js";
 import type { Clock, IdGenerator } from "../ports/system.js";
 import { ConflictError, NotFoundError, PrivacyBlockedError, ValidationError } from "./errors.js";
 import { sha256 } from "./hash.js";
+import { lintSkillContent, type SkillLintIssue } from "./skill-lint.js";
 
 export interface SkillCreateInput {
   readonly scope: SkillScope;
@@ -36,8 +37,16 @@ export interface SkillArchiveInput {
 }
 
 export type SkillChangeResult =
-  | { readonly status: "applied"; readonly skill: Skill }
-  | { readonly status: "pending_approval"; readonly proposal: LearningProposal };
+  | {
+      readonly status: "applied";
+      readonly skill: Skill;
+      readonly warnings: readonly SkillLintIssue[];
+    }
+  | {
+      readonly status: "pending_approval";
+      readonly proposal: LearningProposal;
+      readonly warnings: readonly SkillLintIssue[];
+    };
 
 export interface SkillServiceDeps {
   readonly store: SkillStore;
@@ -64,6 +73,7 @@ export class SkillService {
     this.validatePlacement(input.scope, input.projectKey);
     this.validateMetadata(input.name, input.description);
     const content = this.inspect(input.content);
+    const lint = lintSkillContent(content);
     const existing = await this.deps.store.findByPath(input.scope, input.projectKey, input.path);
     if (existing !== undefined) {
       throw new ConflictError(`A managed skill already exists at ${input.path}.`, {
@@ -83,9 +93,10 @@ export class SkillService {
       confidence: input.confidence,
       name: input.name,
       description: input.description,
+      warnings: lint.issues,
     });
 
-    return this.maybeApply(proposal, input.source);
+    return this.maybeApply(proposal, input.source, lint.issues);
   }
 
   async proposePatch(input: SkillPatchInput): Promise<SkillChangeResult> {
@@ -94,6 +105,7 @@ export class SkillService {
       throw new ConflictError(`Skill ${target.id} is locked.`);
     }
     const content = this.inspect(input.content);
+    const lint = lintSkillContent(content);
     const proposal = await this.createProposal({
       kind: "skill_patch",
       scope: target.scope,
@@ -108,8 +120,9 @@ export class SkillService {
       confidence: input.confidence,
       name: target.name,
       description: target.description,
+      warnings: lint.issues,
     });
-    return this.maybeApply(proposal, input.source);
+    return this.maybeApply(proposal, input.source, lint.issues);
   }
 
   async proposeArchive(input: SkillArchiveInput): Promise<SkillChangeResult> {
@@ -131,8 +144,9 @@ export class SkillService {
       confidence: input.confidence,
       name: target.name,
       description: target.description,
+      warnings: [],
     });
-    return this.maybeApply(proposal, input.source);
+    return this.maybeApply(proposal, input.source, []);
   }
 
   async applyProposal(proposal: LearningProposal): Promise<Skill | undefined> {
@@ -162,6 +176,10 @@ export class SkillService {
 
   async list(scope?: SkillScope, projectKey?: string): Promise<readonly Skill[]> {
     return this.deps.store.list(scope, projectKey);
+  }
+
+  lint(content: string): SkillLintIssue[] {
+    return [...lintSkillContent(content).issues];
   }
 
   async getContent(skillId: string): Promise<string | undefined> {
@@ -276,6 +294,7 @@ export class SkillService {
     readonly confidence?: number | undefined;
     readonly name: string;
     readonly description: string;
+    readonly warnings: readonly SkillLintIssue[];
   }): Promise<LearningProposal> {
     const proposal: LearningProposal = {
       id: this.deps.ids.next(),
@@ -288,7 +307,7 @@ export class SkillService {
       ...(input.baseVersion === undefined ? {} : { baseVersion: input.baseVersion }),
       ...(input.baseHash === undefined ? {} : { baseHash: input.baseHash }),
       proposedContent: input.proposedContent,
-      metadata: { name: input.name, description: input.description },
+      metadata: { name: input.name, description: input.description, lint: input.warnings },
       evidence: input.evidence ?? [],
       confidence: clampConfidence(input.confidence),
       status: "pending",
@@ -304,9 +323,10 @@ export class SkillService {
   private async maybeApply(
     proposal: LearningProposal,
     source: ProposalSource,
+    warnings: readonly SkillLintIssue[],
   ): Promise<SkillChangeResult> {
     if (this.needsApproval(source)) {
-      return { status: "pending_approval", proposal };
+      return { status: "pending_approval", proposal, warnings };
     }
     const approved: LearningProposal = { ...proposal, status: "approved" };
     await this.deps.proposals.updateStatus(
@@ -318,7 +338,7 @@ export class SkillService {
     if (skill === undefined) {
       throw new ConflictError("Skill proposal did not produce a skill.");
     }
-    return { status: "applied", skill };
+    return { status: "applied", skill, warnings };
   }
 
   private needsApproval(source: ProposalSource): boolean {
