@@ -218,10 +218,22 @@ effective SKILL.md loaded by the host
 The overlay is where day-to-day learning accumulates. It is reversible, cannot
 change the skill name or description, and is always composed after the base.
 
+Overlay edits are bounded:
+
+- `add` appends a refinement.
+- `replace` swaps one exact, unique substring.
+- `remove` deletes one exact, unique substring.
+- Removing the last entry expires the overlay and restores the base projection.
+- Ambiguous or missing `oldText` is rejected rather than guessed.
+
 When an overlay has enough evidence and age, consolidation builds a merged
-document and creates a `skill_merge` proposal. Approval writes a new base
-version, records a revision, marks the overlay `merged`, and removes the
-unverified markers. Rejected or expired overlays never modify the base.
+document and creates a `skill_merge` proposal. The readiness gate also enforces
+a maximum overlay size and blocks unfinished or oversized merged content unless
+a user forces the merge. Approval writes a new base version, records a revision,
+marks the overlay `merged`, and removes the unverified markers. A rejected merge
+returns the overlay to `active`, keeping the learned content as negative feedback
+without leaving it stuck in a `ready` state. Rejected or expired overlays never
+modify the base.
 
 The SQLite control plane stores overlays in `skill_overlays`; only the generated
 effective `SKILL.md` is projected to the host.

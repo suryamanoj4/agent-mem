@@ -531,6 +531,20 @@ describe("OpenCode plugin end to end", () => {
       "Always check the generated package",
     );
 
+    const edited = await callTool<{
+      overlay: { status: string; version: number };
+      effectiveContent: string;
+    }>(harness, "skill_edit", {
+      skillId: managed?.id,
+      operation: "replace",
+      oldText: "Always check the generated package before publishing.",
+      content: "Always inspect the generated package tarball before publishing.",
+      evidence: ["release smoke test clarified tarball inspection"],
+    });
+    expect(edited.overlay.status).toBe("active");
+    expect(edited.overlay.version).toBe(2);
+    expect(edited.effectiveContent).toContain("inspect the generated package tarball");
+
     const notReady = await callTool<{ status: string }>(harness, "skill_consolidate", {
       skillId: managed?.id,
     });
@@ -551,7 +565,7 @@ describe("OpenCode plugin end to end", () => {
     expect(merged.overlays[0]?.status).toBe("merged");
     expect(merged.effectiveContent).toContain("## Learned refinements");
     expect(merged.effectiveContent).not.toContain("unverified");
-    expect(merged.effectiveContent).toContain("Always check the generated package");
+    expect(merged.effectiveContent).toContain("inspect the generated package tarball");
     expect(
       (await callTool<Array<{ id: string; version: number }>>(harness, "skill_list", {})).find(
         (skill) => skill.id === managed?.id,

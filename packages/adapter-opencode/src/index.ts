@@ -728,6 +728,49 @@ function registerTools(
     });
 
     editor.add({
+      name: "skill_edit",
+      description:
+        "Apply a bounded add, replace, or remove edit to a managed skill's live overlay. Replace/remove require a unique oldText; the approved base is never changed.",
+      input: {
+        type: "object",
+        additionalProperties: false,
+        required: ["skillId", "operation"],
+        properties: {
+          skillId: { type: "string", minLength: 1 },
+          operation: { type: "string", enum: ["add", "replace", "remove"] },
+          content: { type: "string", minLength: 1, maxLength: 4096 },
+          oldText: { type: "string", minLength: 1, maxLength: 4096 },
+          evidence: { type: "array", items: { type: "string" }, maxItems: 10 },
+          confidence: { type: "number", minimum: 0, maximum: 1 },
+        },
+      } as const,
+      options: { namespace: "agent_mem", codemode: true },
+      execute: async (rawInput, toolContext) => {
+        const input = rawInput as {
+          skillId: string;
+          operation: "add" | "replace" | "remove";
+          content?: string;
+          oldText?: string;
+          evidence?: string[];
+          confidence?: number;
+        };
+        return tool(async () => {
+          const result = await runtime.skills.editOverlay({
+            skillId: input.skillId,
+            operation: input.operation,
+            ...(input.content === undefined ? {} : { content: input.content }),
+            ...(input.oldText === undefined ? {} : { oldText: input.oldText }),
+            source: "agent",
+            evidence: [`tool call ${String(toolContext.id)}`, ...(input.evidence ?? [])],
+            ...(input.confidence === undefined ? {} : { confidence: input.confidence }),
+          });
+          await reloadSkillWhenApplied(context, true);
+          return result;
+        });
+      },
+    });
+
+    editor.add({
       name: "skill_overlay",
       description: "Show the active and historical overlay layers for a managed skill.",
       input: {
@@ -1153,7 +1196,12 @@ function registerCommands(
           await respond(context, String(invocation.sessionID), "Usage: /memory-reject <id>");
           return;
         }
-        await runtime.proposals.reject(id);
+        const proposal = await runtime.proposals.get(id);
+        if (proposal?.kind === "skill_merge") {
+          await runtime.skills.rejectMerge(id);
+        } else {
+          await runtime.proposals.reject(id);
+        }
         await respond(context, String(invocation.sessionID), `agent-mem: rejected ${id}`);
       },
     });

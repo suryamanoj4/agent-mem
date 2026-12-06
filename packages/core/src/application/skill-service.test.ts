@@ -358,6 +358,123 @@ describe("skill service", () => {
     expect(overlays[0]?.status).toBe("merged");
   });
 
+  it("edits overlays with bounded replace and remove operations", async () => {
+    const skills = makeSkills("auto");
+    const created = await skills.proposeCreate({
+      scope: "global",
+      path: "/tmp/agent-mem/skills/editable/SKILL.md",
+      name: "editable",
+      description: "Edit an overlay safely.",
+      content: "---\nname: editable\n---\n\nBase procedure.",
+      source: "agent",
+    });
+    if (created.status !== "applied") {
+      throw new Error("expected an applied skill");
+    }
+    const base = await skills.getContent(created.skill.id);
+
+    await skills.recordOverlay({
+      skillId: created.skill.id,
+      content: "- Run checks.\n- Keep the worktree clean.",
+      source: "agent",
+      evidence: ["session-1"],
+    });
+
+    const replaced = await skills.editOverlay({
+      skillId: created.skill.id,
+      operation: "replace",
+      oldText: "- Run checks.",
+      content: "- Run the full check suite.",
+      source: "agent",
+      evidence: ["session-2"],
+    });
+    expect(replaced.overlay.version).toBe(2);
+    expect(replaced.overlay.content).toContain("Run the full check suite.");
+    expect(await skills.getContent(created.skill.id)).toBe(base);
+
+    await expect(
+      skills.editOverlay({
+        skillId: created.skill.id,
+        operation: "remove",
+        oldText: "missing text",
+        source: "agent",
+      }),
+    ).rejects.toThrow(/not found/);
+
+    await skills.editOverlay({
+      skillId: created.skill.id,
+      operation: "remove",
+      oldText: "- Keep the worktree clean.",
+      source: "agent",
+    });
+    const removedAll = await skills.editOverlay({
+      skillId: created.skill.id,
+      operation: "remove",
+      oldText: "- Run the full check suite.",
+      source: "agent",
+    });
+    expect(removedAll.overlay.status).toBe("expired");
+    expect(await skills.getActiveOverlay(created.skill.id)).toBeUndefined();
+    expect(removedAll.effectiveContent).toBe(base);
+    expect(await skills.getContent(created.skill.id)).toBe(base);
+  });
+
+  it("gates oversized overlays and recovers a rejected merge", async () => {
+    const creator = makeSkills("auto");
+    const created = await creator.proposeCreate({
+      scope: "global",
+      path: "/tmp/agent-mem/skills/budget/SKILL.md",
+      name: "budget",
+      description: "Gate an oversized overlay.",
+      content: "---\nname: budget\n---\n\nBase procedure.",
+      source: "agent",
+    });
+    if (created.status !== "applied") {
+      throw new Error("expected an applied skill");
+    }
+    const skills = new SkillService({
+      store: stores.skills,
+      overlays: stores.skillOverlays,
+      proposals: stores.proposals,
+      projection,
+      privacy: createPrivacyFilter(),
+      clock,
+      ids,
+      config: resolveConfig({
+        approval: { skills: "always" },
+        skills: { consolidationMaxNewChars: 10 },
+      }),
+    });
+    await skills.recordOverlay({
+      skillId: created.skill.id,
+      content: "- This overlay is deliberately larger than ten characters.",
+      source: "agent",
+      evidence: ["one", "two", "three"],
+    });
+
+    const notReady = await skills.proposeMerge({
+      skillId: created.skill.id,
+      source: "agent",
+    });
+    expect(notReady.status).toBe("not_ready");
+    if (notReady.status === "not_ready") {
+      expect(notReady.reasons.join(" ")).toContain("consolidation budget");
+    }
+
+    const pending = await skills.proposeMerge({
+      skillId: created.skill.id,
+      source: "user",
+      force: true,
+    });
+    expect(pending.status).toBe("pending_approval");
+    if (pending.status !== "pending_approval") {
+      throw new Error("expected a pending merge proposal");
+    }
+    await skills.rejectMerge(pending.proposal.id);
+    expect((await skills.getActiveOverlay(created.skill.id))?.status).toBe("active");
+    expect((await stores.proposals.getById(pending.proposal.id))?.status).toBe("rejected");
+  });
+
   it("rejects overlay frontmatter and carries an overlay through a base patch", async () => {
     const skills = makeSkills("auto");
     const created = await skills.proposeCreate({

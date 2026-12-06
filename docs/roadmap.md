@@ -7,8 +7,9 @@ This is a delivery sequence, not a promise of dates.
 - Phases 0–3 are implemented for the TypeScript core and the OpenCode adapter.
 - Phase 4 is implemented: lock guard, lock heartbeat renewal, activity logging,
   idle review, external skill indexing, model-assisted review, review-driven
-  managed skill proposals, layered skill overlays with approval-gated
-  consolidation, compaction digests, and fork snapshot inheritance are in place.
+  managed skill proposals, layered skill overlays with bounded add/replace/remove
+  edits and approval-gated consolidation, compaction digests, and fork snapshot
+  inheritance are in place.
 - Phase 5 is in progress: the generic CLI adapter supports status, context,
   memory, proposal approval, managed-skill administration, archived-skill
   cleanup, an idempotent importer for legacy decision databases, and one-command
@@ -55,7 +56,7 @@ This is a delivery sequence, not a promise of dates.
 - Compaction digest.
 - Idle nudges and review scheduling.
 - Heuristic review, then optional model-assisted review.
-- Layered skill overlays and approval-gated consolidation.
+- Layered skill overlays with bounded edits and approval-gated consolidation.
 - Approval UI and audit/rollback.
 
 ## Phase 5 — Portability and polish

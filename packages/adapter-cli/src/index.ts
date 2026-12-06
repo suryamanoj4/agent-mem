@@ -61,6 +61,7 @@ export function helpText(): string {
     "  agent-mem skills archive <id>",
     "  agent-mem skills overlay <id>",
     "  agent-mem skills learn <id> --content-file <path> [--evidence <text>]",
+    "  agent-mem skills edit <id> --operation <add|replace|remove> [--old-text <text>] [--content-file <path>]",
     "  agent-mem skills consolidate <id> [--force]",
     "  agent-mem skills cleanup [ids...] [--older-than-days <n>] [--scope <scope>] [--apply]",
     "  agent-mem import legacy --from <db> [--project <key>] [--dry-run]",
@@ -406,7 +407,12 @@ async function run(runtime: CliRuntime, argv: readonly string[]): Promise<number
         return 0;
       }
       if (subcommand === "reject") {
-        print(await runtime.proposals.reject(id));
+        const proposal = await runtime.proposals.get(id);
+        print(
+          proposal?.kind === "skill_merge"
+            ? await runtime.skills.rejectMerge(id)
+            : await runtime.proposals.reject(id),
+        );
         return 0;
       }
       throw new Error(`Unknown proposals command: ${subcommand ?? ""}`);
@@ -505,6 +511,30 @@ async function run(runtime: CliRuntime, argv: readonly string[]): Promise<number
             content: readContentFile(flags),
             source: "user",
             ...(evidence === undefined ? {} : { evidence: [evidence] }),
+          }),
+        );
+        return 0;
+      }
+      if (subcommand === "edit") {
+        const id = rest[0];
+        if (id === undefined) {
+          throw new Error(
+            "Usage: agent-mem skills edit <id> --operation <add|replace|remove> [--old-text <text>] [--content-file <path>]",
+          );
+        }
+        const operation = flags.get("operation");
+        if (operation !== "add" && operation !== "replace" && operation !== "remove") {
+          throw new Error("--operation must be add, replace, or remove.");
+        }
+        const oldText = flags.get("old-text");
+        const content = operation === "remove" ? undefined : readContentFile(flags);
+        print(
+          await runtime.skills.editOverlay({
+            skillId: id,
+            operation,
+            ...(content === undefined ? {} : { content }),
+            ...(oldText === undefined ? {} : { oldText }),
+            source: "user",
           }),
         );
         return 0;

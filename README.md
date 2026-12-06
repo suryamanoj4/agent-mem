@@ -173,6 +173,8 @@ node packages/adapter-cli/dist/bin.js skills create "Release check" \
   "Verify release readiness." --content-file ./SKILL.md
 node packages/adapter-cli/dist/bin.js skills learn <id> --content-file ./learned.md \
   --evidence "release smoke test exposed a missing tarball check"
+node packages/adapter-cli/dist/bin.js skills edit <id> --operation replace \
+  --old-text "old guidance" --content-file ./replacement.md
 node packages/adapter-cli/dist/bin.js skills overlay <id>
 node packages/adapter-cli/dist/bin.js skills consolidate <id>
 node packages/adapter-cli/dist/bin.js skills cleanup --older-than-days 30
@@ -220,8 +222,10 @@ Managed skills use three layers:
    archives the overlay.
 
 Use `agent_mem_skill_learn` or `/skill-learn <id> <guidance>` to add a learned
-refinement. `agent_mem_skill_overlay` or `/skill-overlay <id>` shows the layers,
-and `agent_mem_skill_consolidate` or `/skill-consolidate <id>` stages a merge.
+refinement. `agent_mem_skill_edit` applies a bounded replace or remove using a
+unique `oldText`, so stale overlay guidance can be corrected without touching the
+base. `agent_mem_skill_overlay` or `/skill-overlay <id>` shows the layers, and
+`agent_mem_skill_consolidate` or `/skill-consolidate <id>` stages a merge.
 Consolidation is approval-gated by default; even a forced merge remains pending
 until approved.
 
@@ -235,7 +239,8 @@ The defaults are:
 
 - overlay enabled;
 - overlay size capped at 4,096 characters;
-- consolidation needs 3 evidence entries and 24 hours, unless a user forces it;
+- consolidation needs 3 evidence entries and 24 hours, and is blocked for overlays
+  over 2,000 characters or with unfinished markers, unless a user forces it;
 - the overlay cannot contain frontmatter, skill identity, or overlay markers.
 
 Configure this under `skills` in `~/.agent-mem/config.json`:
@@ -246,7 +251,8 @@ Configure this under `skills` in `~/.agent-mem/config.json`:
     "overlay": "auto",
     "overlayMaxChars": 4096,
     "consolidationMinEvidence": 3,
-    "consolidationMinAgeSeconds": 86400
+    "consolidationMinAgeSeconds": 86400,
+    "consolidationMaxNewChars": 2000
   }
 }
 ```

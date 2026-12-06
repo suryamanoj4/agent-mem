@@ -22,6 +22,8 @@ export interface SkillLearningConfig {
   readonly consolidationMinEvidence: number;
   /** Minimum overlay age before a consolidation proposal is considered ready. */
   readonly consolidationMinAgeSeconds: number;
+  /** Maximum overlay size that is eligible for automatic consolidation. */
+  readonly consolidationMaxNewChars: number;
 }
 
 export interface ContextConfig {
@@ -81,6 +83,7 @@ export const DEFAULT_AGENT_MEM_CONFIG: AgentMemConfig = {
     overlayMaxChars: 4_096,
     consolidationMinEvidence: 3,
     consolidationMinAgeSeconds: 86_400,
+    consolidationMaxNewChars: 2_000,
   },
   locks: {
     mode: "advisory",

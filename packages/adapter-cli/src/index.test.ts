@@ -181,6 +181,28 @@ describe("CLI adapter", () => {
       "Learned refinements (unverified)",
     );
 
+    const editFile = join(home, "overlay-edit.md");
+    await writeFile(editFile, "- Always run checks and inspect the package.\n", "utf8");
+    const edited = await runCli([
+      "skills",
+      "edit",
+      skill.id,
+      "--operation",
+      "replace",
+      "--old-text",
+      "- Always run `npm run check` before packaging.",
+      "--content-file",
+      editFile,
+      "--home",
+      home,
+    ]);
+    expect(edited.code).toBe(0);
+    expect(
+      parseJson<{ effectiveContent: string }>(
+        (await runCli(["skills", "overlay", skill.id, "--home", home])).stdout,
+      ).effectiveContent,
+    ).toContain("inspect the package");
+
     const consolidation = await runCli([
       "skills",
       "consolidate",
