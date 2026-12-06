@@ -89,24 +89,9 @@ The installer:
 If `~/.local/bin` is not on your `PATH`, the installer prints the export line to
 add to your shell profile. Then start a new OpenCode session.
 
-### npm package
+### Local checkout
 
-Once the packages are published:
-
-```sh
-npm install -g @cairn/cli
-cairn setup opencode
-```
-
-`cairn setup opencode` registers the OpenCode plugin and initializes the
-cairn home. To install the plugin separately:
-
-```sh
-opencode plugin add @cairn/opencode@latest
-cairn setup opencode --skip-plugin
-```
-
-For a local checkout:
+The packages are not published to npm yet, so install from a checkout:
 
 ```sh
 ./install.sh
@@ -121,7 +106,7 @@ cairn setup opencode [options]
 
 --scope global|project   Where to register the plugin (default: global)
 --local-plugin <dir>     Register a built local plugin directory
---package <spec>         npm package spec (default: @cairn/opencode@latest)
+--package <spec>         npm package spec (not published yet)
 --opencode-dir <dir>     OpenCode config dir (default: ~/.config/opencode)
 --project-dir <dir>      Project root for project-scoped setup
 --skip-plugin            Only create config/home, do not register the plugin
