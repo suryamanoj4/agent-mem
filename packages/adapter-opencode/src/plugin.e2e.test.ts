@@ -729,4 +729,49 @@ describe("OpenCode plugin end to end", () => {
     expect(harness.generatedPrompts).toHaveLength(1);
     expect(harness.generatedPrompts[0]).toContain("background reviewer for agent-mem");
   });
+
+  it("lists only global and current-project skills", async () => {
+    harness = await createHarness();
+    const database = new DatabaseSync(harness.databasePath);
+    const now = new Date().toISOString();
+    const insert = database.prepare(`
+      INSERT INTO skills (
+        id, managed, scope, project_key, path, name, description, version,
+        content_hash, status, source, locked, last_used_at, success_count,
+        failure_count, created_at, updated_at
+      ) VALUES (?, 1, ?, ?, ?, ?, ?, 1, ?, 'active', 'user', 0, NULL, 0, 0, ?, ?)
+    `);
+    insert.run(
+      "global-skill",
+      "global",
+      null,
+      "/tmp/global-skill/SKILL.md",
+      "Global Skill",
+      "A global managed skill.",
+      "hash-global",
+      now,
+      now,
+    );
+    insert.run(
+      "other-project-skill",
+      "project",
+      "other-project",
+      "/tmp/other-project-skill/SKILL.md",
+      "Other Project Skill",
+      "Must not leak into this project's index.",
+      "hash-other",
+      now,
+      now,
+    );
+    database.close();
+
+    const all = await callTool<Array<{ name: string }>>(harness, "skill_list", {});
+    expect(all.map((skill) => skill.name)).toContain("Global Skill");
+    expect(all.map((skill) => skill.name)).not.toContain("Other Project Skill");
+
+    const globalOnly = await callTool<Array<{ name: string }>>(harness, "skill_list", {
+      scope: "global",
+    });
+    expect(globalOnly.map((skill) => skill.name)).toEqual(["Global Skill"]);
+  });
 });

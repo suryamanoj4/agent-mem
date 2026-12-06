@@ -591,7 +591,7 @@ function registerTools(
         return tool(async () =>
           runtime.skills.list(
             input.scope,
-            input.scope === "project" ? identity.projectKey : undefined,
+            input.scope === "global" ? undefined : identity.projectKey,
           ),
         );
       },
