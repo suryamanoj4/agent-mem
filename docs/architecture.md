@@ -296,6 +296,10 @@ The SQLite driver is a port:
 - `bun:sqlite` under Bun.
 - HTTP adapter only if embedded SQLite is unavailable.
 
+`cairn backup` takes a consistent online copy with `VACUUM INTO`. Restoring
+requires stopping all writers, replacing `cairn.db`, removing stale `-wal` and
+`-shm` sidecars, and reopening so migrations can run.
+
 ## Concurrency
 
 - Writes use `BEGIN IMMEDIATE`.
@@ -306,6 +310,20 @@ The SQLite driver is a port:
 - Memory and proposals use optimistic version checks.
 - A maintenance lease ensures one reviewer/curator at a time.
 - `PRAGMA data_version` invalidates cross-process caches.
+
+### Locks
+
+Locks are adapter-enforced coordination, not a filesystem permission system.
+
+- The OpenCode adapter checks locks in the structured tool pre-execute hook for
+  write/edit/patch tools and renews owned locks after the tool call.
+- Advisory locks are visible but allow writes. Strict locks reject a structured
+  write when another session owns the path.
+- Arbitrary shell commands, scripts, package managers, git operations, and edits
+  made outside the host are not intercepted.
+- Paths outside the project root are not forced through the project lock scope.
+- Strict mode is not an OS sandbox. Use OS or container isolation when
+  untrusted code can execute on the machine.
 
 ## Security and privacy
 
@@ -325,7 +343,8 @@ An adapter is responsible for:
 - Resolving host session, agent, project, worktree, and model identity.
 - Registering tools, hooks, commands, and skills.
 - Injecting the frozen snapshot.
-- Intercepting edit/write/patch for lock enforcement.
+- Intercepting structured edit/write/patch tools for lock enforcement (not
+  arbitrary shell execution).
 - Capturing activity and review signals.
 - Presenting proposal diffs and approvals.
 

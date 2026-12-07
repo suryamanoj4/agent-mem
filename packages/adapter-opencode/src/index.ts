@@ -10,6 +10,7 @@ import { Plugin } from "@opencode/plugin";
 import {
   type HostIdentity,
   hostIdentity,
+  hostIdentitySync,
   isWriteTool,
   projectRelativePath,
   readPathFromToolInput,
@@ -88,13 +89,22 @@ async function reloadSkillWhenApplied(context: OpenCodeContext, applied: boolean
   }
 }
 
-function identityFor(
+async function identityFor(
+  context: OpenCodeContext,
+  options: OpenCodeAdapterOptions,
+  sessionID: string,
+  agent: string,
+): Promise<HostIdentity> {
+  return hostIdentity(context, sessionID, agent, options);
+}
+
+function identityForSync(
   context: OpenCodeContext,
   options: OpenCodeAdapterOptions,
   sessionID: string,
   agent: string,
 ): HostIdentity {
-  return hostIdentity(context, sessionID, agent, options);
+  return hostIdentitySync(context, sessionID, agent, options);
 }
 
 function placement(
@@ -254,7 +264,7 @@ async function runIdleReview(
   sessionID: string,
 ): Promise<void> {
   const agent = await sessionAgent(context, sessionID);
-  const identity = identityFor(context, options, sessionID, agent);
+  const identity = await identityFor(context, options, sessionID, agent);
   const [transcript, snapshot, managedSkills, externalSkills] = await Promise.all([
     readTranscript(context, sessionID),
     runtime.context.current(sessionID, agent),
@@ -320,7 +330,7 @@ function registerTools(
           content: string;
           confidence?: number;
         };
-        const identity = identityFor(
+        const identity = await identityFor(
           context,
           options,
           String(toolContext.sessionID),
@@ -362,7 +372,7 @@ function registerTools(
           scope?: (typeof MEMORY_SCOPES)[number];
           limit?: number;
         };
-        const identity = identityFor(
+        const identity = await identityFor(
           context,
           options,
           String(toolContext.sessionID),
@@ -390,7 +400,7 @@ function registerTools(
       options: { namespace: "cairn", codemode: true },
       execute: async (rawInput, toolContext) => {
         const input = rawInput as { refresh?: boolean };
-        const identity = identityFor(
+        const identity = await identityFor(
           context,
           options,
           String(toolContext.sessionID),
@@ -434,7 +444,7 @@ function registerTools(
           tags?: string[];
           idempotencyKey?: string;
         };
-        const identity = identityFor(
+        const identity = await identityFor(
           context,
           options,
           String(toolContext.sessionID),
@@ -474,7 +484,7 @@ function registerTools(
       options: { namespace: "cairn", codemode: true },
       execute: async (rawInput, toolContext) => {
         const input = rawInput as { query?: string; limit?: number };
-        const identity = identityFor(
+        const identity = await identityFor(
           context,
           options,
           String(toolContext.sessionID),
@@ -510,7 +520,7 @@ function registerTools(
           mode?: "advisory" | "strict";
           ttlSeconds?: number;
         };
-        const identity = identityFor(
+        const identity = await identityFor(
           context,
           options,
           String(toolContext.sessionID),
@@ -541,7 +551,7 @@ function registerTools(
       options: { namespace: "cairn", codemode: true },
       execute: async (rawInput, toolContext) => {
         const input = rawInput as { path: string };
-        const identity = identityFor(
+        const identity = await identityFor(
           context,
           options,
           String(toolContext.sessionID),
@@ -568,7 +578,7 @@ function registerTools(
       options: { namespace: "cairn", codemode: true },
       execute: async (rawInput, toolContext) => {
         const input = rawInput as { path?: string };
-        const identity = identityFor(
+        const identity = await identityFor(
           context,
           options,
           String(toolContext.sessionID),
@@ -598,7 +608,7 @@ function registerTools(
       options: { namespace: "cairn", codemode: true },
       execute: async (rawInput, toolContext) => {
         const input = rawInput as { scope?: "global" | "project" };
-        const identity = identityFor(
+        const identity = await identityFor(
           context,
           options,
           String(toolContext.sessionID),
@@ -636,7 +646,7 @@ function registerTools(
           description: string;
           content: string;
         };
-        const identity = identityFor(
+        const identity = await identityFor(
           context,
           options,
           String(toolContext.sessionID),
@@ -672,7 +682,7 @@ function registerTools(
       options: { namespace: "cairn", codemode: true },
       execute: async (rawInput, toolContext) => {
         const input = rawInput as { skillId: string; content: string };
-        const identity = identityFor(
+        const identity = await identityFor(
           context,
           options,
           String(toolContext.sessionID),
@@ -703,7 +713,7 @@ function registerTools(
       options: { namespace: "cairn", codemode: true },
       execute: async (rawInput, toolContext) => {
         const input = rawInput as { skillId: string };
-        const identity = identityFor(
+        const identity = await identityFor(
           context,
           options,
           String(toolContext.sessionID),
@@ -743,7 +753,7 @@ function registerTools(
           evidence?: string[];
           confidence?: number;
         };
-        const identity = identityFor(
+        const identity = await identityFor(
           context,
           options,
           String(toolContext.sessionID),
@@ -791,7 +801,7 @@ function registerTools(
           evidence?: string[];
           confidence?: number;
         };
-        const identity = identityFor(
+        const identity = await identityFor(
           context,
           options,
           String(toolContext.sessionID),
@@ -826,7 +836,7 @@ function registerTools(
       options: { namespace: "cairn", codemode: true },
       execute: async (rawInput, toolContext) => {
         const input = rawInput as { skillId: string };
-        const identity = identityFor(
+        const identity = await identityFor(
           context,
           options,
           String(toolContext.sessionID),
@@ -859,7 +869,7 @@ function registerTools(
       options: { namespace: "cairn", codemode: true },
       execute: async (rawInput, toolContext) => {
         const input = rawInput as { skillId: string; force?: boolean };
-        const identity = identityFor(
+        const identity = await identityFor(
           context,
           options,
           String(toolContext.sessionID),
@@ -901,7 +911,7 @@ function registerTools(
           dryRun?: boolean;
           ids?: string[];
         };
-        const identity = identityFor(
+        const identity = await identityFor(
           context,
           options,
           String(toolContext.sessionID),
@@ -933,7 +943,7 @@ function registerTools(
         const input = rawInput as {
           status?: "pending" | "approved" | "rejected" | "applied";
         };
-        const identity = identityFor(
+        const identity = await identityFor(
           context,
           options,
           String(toolContext.sessionID),
@@ -955,7 +965,7 @@ function registerTools(
       input: { type: "object", additionalProperties: false, properties: {} } as const,
       options: { namespace: "cairn", codemode: true },
       execute: async (_rawInput, toolContext) => {
-        const identity = identityFor(
+        const identity = await identityFor(
           context,
           options,
           String(toolContext.sessionID),
@@ -993,7 +1003,7 @@ function registerHooks(
 
   return Promise.all([
     context.session.hook("context", async (session) => {
-      const identity = identityFor(
+      const identity = await identityFor(
         context,
         options,
         String(session.sessionID),
@@ -1018,7 +1028,12 @@ function registerHooks(
       if (rawPath === undefined) {
         return;
       }
-      const identity = identityFor(context, options, String(event.sessionID), String(event.agent));
+      const identity = await identityFor(
+        context,
+        options,
+        String(event.sessionID),
+        String(event.agent),
+      );
       const relativePath = projectRelativePath(identity.projectRoot, rawPath);
       if (relativePath.startsWith("../") || relativePath.startsWith("..\\")) {
         return;
@@ -1038,7 +1053,12 @@ function registerHooks(
         return;
       }
       const rawPath = readPathFromToolInput(event.input);
-      const identity = identityFor(context, options, String(event.sessionID), String(event.agent));
+      const identity = await identityFor(
+        context,
+        options,
+        String(event.sessionID),
+        String(event.agent),
+      );
       await runtime.stores.activity.record({
         id: randomUUID(),
         hostSessionId: String(event.sessionID),
@@ -1053,7 +1073,7 @@ function registerHooks(
     }),
 
     context.session.hook("compaction", async (session) => {
-      const identity = identityFor(
+      const identity = await identityFor(
         context,
         options,
         String(session.sessionID),
@@ -1136,7 +1156,7 @@ function registerCommands(
       execute: async (invocation) => {
         const sessionID = String(invocation.sessionID);
         const agent = await sessionAgent(context, sessionID);
-        const identity = identityFor(context, options, sessionID, agent);
+        const identity = await identityFor(context, options, sessionID, agent);
         const [memory, pending, snapshot] = await Promise.all([
           runtime.stores.memory.listAllActive(identity.projectKey),
           runtime.proposals.listPending(),
@@ -1161,7 +1181,7 @@ function registerCommands(
       execute: async (invocation) => {
         const sessionID = String(invocation.sessionID);
         const agent = await sessionAgent(context, sessionID);
-        const identity = identityFor(context, options, sessionID, agent);
+        const identity = await identityFor(context, options, sessionID, agent);
         const snapshot = await runtime.context.assemble({
           hostSessionId: sessionID,
           agent,
@@ -1306,7 +1326,7 @@ function registerCommands(
         }
         const sessionID = String(invocation.sessionID);
         const agent = await sessionAgent(context, sessionID);
-        const identity = identityFor(context, options, sessionID, agent);
+        const identity = await identityFor(context, options, sessionID, agent);
         const [memory, decisions] = await Promise.all([
           runtime.memory.search(query, {
             ...(identity.projectKey === undefined ? {} : { projectKey: identity.projectKey }),
@@ -1328,7 +1348,7 @@ function registerCommands(
       execute: async (invocation) => {
         const sessionID = String(invocation.sessionID);
         const agent = await sessionAgent(context, sessionID);
-        const identity = identityFor(context, options, sessionID, agent);
+        const identity = await identityFor(context, options, sessionID, agent);
         const [transcript, snapshot, managedSkills, externalSkills] = await Promise.all([
           readTranscript(context, sessionID),
           runtime.context.current(sessionID, agent),
@@ -1379,7 +1399,7 @@ function registerCommands(
       name: "skill-list",
       description: "List managed skills.",
       execute: async (invocation) => {
-        const identity = identityFor(context, options, String(invocation.sessionID), "user");
+        const identity = await identityFor(context, options, String(invocation.sessionID), "user");
         const skills = await runtime.skills.list(undefined, identity.projectKey);
         await respond(context, String(invocation.sessionID), JSON.stringify(skills, null, 2));
       },
@@ -1535,7 +1555,7 @@ export default Plugin.define({
         if (runtimeRef === undefined) {
           return undefined;
         }
-        const identity = identityFor(context, options, "", "review");
+        const identity = identityForSync(context, options, "", "review");
         return managedSkillPath(runtimeRef, identity, scope, name);
       },
     });

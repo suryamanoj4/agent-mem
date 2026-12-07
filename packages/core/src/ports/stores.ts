@@ -80,6 +80,7 @@ export interface SkillStore {
   ): Promise<readonly Skill[]>;
   archive(id: string, updatedAt: string, archivedPath?: string): Promise<void>;
   delete(id: string): Promise<void>;
+  remove(id: string): Promise<void>;
   saveRevision(revision: SkillRevision): Promise<void>;
   listRevisions(skillId: string): Promise<readonly SkillRevision[]>;
 }

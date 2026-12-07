@@ -10,7 +10,32 @@ export interface HostIdentity {
   readonly actor: string;
 }
 
-export function hostIdentity(
+export async function hostIdentity(
+  context: OpenCodeContext,
+  sessionID: string,
+  agent: string,
+  options: OpenCodeAdapterOptions,
+): Promise<HostIdentity> {
+  let sessionDirectory: string | undefined;
+  if (sessionID !== "") {
+    try {
+      const info = await context.session.get({ sessionID: sessionID as never });
+      sessionDirectory = String(info.location.directory);
+    } catch {
+      // The host can transiently reject session reads during moves or shutdown.
+    }
+  }
+  const projectRoot = sessionDirectory ?? String(context.location.project.canonical);
+  return {
+    projectKey: options.projectKey ?? projectRoot,
+    projectRoot,
+    scopeKey: `worktree:${projectRoot}`,
+    workstream: options.workstream ?? sessionID,
+    actor: `opencode:${agent}@${sessionID}`,
+  };
+}
+
+export function hostIdentitySync(
   context: OpenCodeContext,
   sessionID: string,
   agent: string,

@@ -11,10 +11,12 @@ This is a delivery sequence, not a promise of dates.
   edits and approval-gated consolidation, compaction digests, and fork snapshot
   inheritance are in place.
 - Phase 5 is in progress: the generic CLI adapter supports status, context,
-  memory, proposal approval, managed-skill administration, archived-skill
-  cleanup, an idempotent importer for legacy decision databases, and one-command
-  OpenCode setup via `install.sh` or `cairn setup opencode`. The npm packages
-  are publish-ready. A second host adapter is still open.
+  backup, memory, proposal approval, managed-skill administration,
+  archived-skill cleanup, an idempotent importer for legacy decision databases,
+  and one-command OpenCode setup via `install.sh` or `cairn setup opencode`. The
+  `0.1.0-alpha.1` packages are publish-ready and the release workflow is in
+  place; npm publication remains a manual, token-gated step. A second host
+  adapter is still open.
 - The OpenCode adapter has end-to-end coverage for tools, hooks, commands,
   memory, decisions, locks, managed skills, layered overlays and consolidation,
   archived-skill cleanup, review proposals, compaction, fork, and idle behavior.

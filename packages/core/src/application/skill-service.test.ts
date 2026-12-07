@@ -121,6 +121,37 @@ describe("skill service", () => {
     );
   });
 
+  it("serializes concurrent creation of the same skill path", async () => {
+    const skills = makeSkills("auto");
+    const path = "/tmp/cairn/skills/concurrent/SKILL.md";
+    const results = await Promise.allSettled([
+      skills.proposeCreate({
+        scope: "global",
+        path,
+        name: "concurrent",
+        description: "Only one creation may win.",
+        content: "# Concurrent\n\nFirst writer.",
+        source: "agent",
+      }),
+      skills.proposeCreate({
+        scope: "global",
+        path,
+        name: "concurrent",
+        description: "Only one creation may win.",
+        content: "# Concurrent\n\nSecond writer.",
+        source: "agent",
+      }),
+    ]);
+
+    const fulfilled = results.filter((result) => result.status === "fulfilled");
+    const rejected = results.filter((result) => result.status === "rejected");
+    expect(fulfilled).toHaveLength(1);
+    expect(rejected).toHaveLength(1);
+    expect((rejected[0] as PromiseRejectedResult).reason).toBeInstanceOf(ConflictError);
+    await expect(stores.skills.list("global")).resolves.toHaveLength(1);
+    expect(projection.files.has(path)).toBe(true);
+  });
+
   it("applies and patches skills immediately when approval is automatic", async () => {
     const skills = makeSkills("auto");
     const created = await skills.proposeCreate({

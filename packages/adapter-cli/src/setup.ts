@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { openSqliteDatabase } from "@cairn/core/sqlite";
@@ -27,6 +27,7 @@ export interface SetupOpenCodeResult {
     | { readonly mode: "local"; readonly path: string; readonly shim: string }
     | { readonly mode: "package"; readonly spec: string }
     | { readonly mode: "skipped" };
+  readonly warnings: readonly string[];
   readonly nextSteps: readonly string[];
 }
 
@@ -88,6 +89,19 @@ function writeLocalPlugin(
   writeFileSync(shimPath, pluginShim(pluginPath), "utf8");
 }
 
+function removeManagedShim(shimPath: string, dryRun: boolean): boolean {
+  if (!existsSync(shimPath)) {
+    return false;
+  }
+  if (!readFileSync(shimPath, "utf8").includes(MANAGED_PLUGIN_MARKER)) {
+    return false;
+  }
+  if (!dryRun) {
+    unlinkSync(shimPath);
+  }
+  return true;
+}
+
 function installPackage(spec: string, dryRun: boolean): void {
   if (dryRun) {
     return;
@@ -128,7 +142,10 @@ export async function setupOpenCode(options: SetupOpenCodeOptions): Promise<Setu
   writeDefaultConfig(home, configPath, options.dryRun === true);
 
   let plugin: SetupOpenCodeResult["plugin"] = { mode: "skipped" };
+  const warnings: string[] = [];
   if (options.skipPlugin !== true) {
+    const globalShim = join(opencodeDir, "plugins", "cairn.ts");
+    const projectShim = join(projectDir, ".opencode", "plugins", "cairn.ts");
     if (options.localPluginPath !== undefined) {
       const pluginPath = resolve(expandHome(options.localPluginPath));
       if (!existsSync(join(pluginPath, "dist", "index.js"))) {
@@ -136,14 +153,28 @@ export async function setupOpenCode(options: SetupOpenCodeOptions): Promise<Setu
           `Local plugin is not built: ${join(pluginPath, "dist", "index.js")}. Run npm run build first.`,
         );
       }
-      const shim =
-        scope === "global"
-          ? join(opencodeDir, "plugins", "cairn.ts")
-          : join(projectDir, ".opencode", "plugins", "cairn.ts");
+      const shim = scope === "global" ? globalShim : projectShim;
+      const otherShim = scope === "global" ? projectShim : globalShim;
+      if (
+        existsSync(otherShim) &&
+        readFileSync(otherShim, "utf8").includes(MANAGED_PLUGIN_MARKER)
+      ) {
+        warnings.push(
+          `Another cairn plugin shim exists at ${otherShim}. Remove it or use the package install so only one registration loads.`,
+        );
+      }
       writeLocalPlugin(options, shim, join(pluginPath, "dist", "index.js"));
       plugin = { mode: "local", path: pluginPath, shim };
     } else {
       const spec = options.packageSpec ?? "@cairn/opencode@latest";
+      const removed = [globalShim, projectShim].filter((shim) =>
+        removeManagedShim(shim, options.dryRun === true),
+      ).length;
+      if (removed > 0) {
+        warnings.push(
+          `Removed ${removed} local cairn plugin shim(s) before installing the package.`,
+        );
+      }
       installPackage(spec, options.dryRun === true);
       plugin = { mode: "package", spec };
     }
@@ -155,6 +186,7 @@ export async function setupOpenCode(options: SetupOpenCodeOptions): Promise<Setu
     opencodeDir,
     skillsDir,
     plugin,
+    warnings,
     nextSteps: [
       "Start a new OpenCode session (or run /reload).",
       "Ask the agent to run cairn_status, or run /memory.",

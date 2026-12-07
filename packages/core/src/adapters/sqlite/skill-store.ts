@@ -176,6 +176,10 @@ export class SqliteSkillStore implements SkillStore {
     this.database.prepare("DELETE FROM skills WHERE id = ? AND status = 'archived'").run(id);
   }
 
+  async remove(id: string): Promise<void> {
+    this.database.prepare("DELETE FROM skills WHERE id = ?").run(id);
+  }
+
   async saveRevision(revision: SkillRevision): Promise<void> {
     this.database
       .prepare(

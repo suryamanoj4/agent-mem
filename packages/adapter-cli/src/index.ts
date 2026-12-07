@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   type CairnConfig,
   CORE_PACKAGE_NAME,
@@ -23,7 +23,7 @@ import { importLegacyDecisions } from "./legacy-import.js";
 import { setupOpenCode } from "./setup.js";
 
 export const CLI_ADAPTER_NAME = "@cairn/cli";
-const CLI_VERSION = "0.1.0";
+const CLI_VERSION = "0.1.0-alpha.1";
 
 const MEMORY_SCOPES: readonly MemoryScope[] = ["user", "agent", "project", "workstream"];
 const MEMORY_KINDS = ["preference", "fact", "convention", "lesson", "constraint"] as const;
@@ -42,6 +42,7 @@ export function helpText(): string {
     "Usage:",
     "  cairn status [--home <dir>] [--project <key>]",
     "  cairn context [--home <dir>] [--project <key>] [--workstream <id>]",
+    "  cairn backup [--output <path>]",
     "  cairn memory list [--scope <scope>] [--project <key>]",
     "  cairn memory search <query> [--scope <scope>] [--project <key>]",
     "  cairn memory prefer <text>",
@@ -147,7 +148,15 @@ function scopeFlag(
 }
 
 function projectFlag(flags: ReadonlyMap<string, string>): string {
-  return flags.get("project") ?? process.env.CAIRN_PROJECT ?? process.cwd();
+  const explicit = flags.get("project") ?? process.env.CAIRN_PROJECT;
+  if (explicit !== undefined) {
+    return explicit;
+  }
+  try {
+    return realpathSync(process.cwd());
+  } catch {
+    return process.cwd();
+  }
 }
 
 function workstreamFlag(flags: ReadonlyMap<string, string>, projectKey: string): string {
@@ -315,6 +324,24 @@ async function run(runtime: CliRuntime, argv: readonly string[]): Promise<number
         refresh: true,
       });
       print(snapshot.renderedText);
+      return 0;
+    }
+    case "backup": {
+      const requested = flags.get("output");
+      const output =
+        requested === undefined
+          ? join(
+              runtime.home,
+              "backups",
+              `cairn-${new Date().toISOString().replaceAll(":", "-")}.db`,
+            )
+          : expandHome(requested);
+      if (existsSync(output)) {
+        throw new Error(`Backup target already exists: ${output}`);
+      }
+      mkdirSync(dirname(output), { recursive: true });
+      runtime.database.exec(`VACUUM INTO '${output.replaceAll("'", "''")}'`);
+      print({ path: output, bytes: statSync(output).size });
       return 0;
     }
     case "import": {

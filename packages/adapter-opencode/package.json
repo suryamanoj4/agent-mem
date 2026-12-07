@@ -1,6 +1,6 @@
 {
   "name": "@cairn/opencode",
-  "version": "0.1.0",
+  "version": "0.1.0-alpha.1",
   "description": "OpenCode plugin adapter for cairn.",
   "license": "MIT",
   "type": "module",
@@ -42,7 +42,7 @@
     "build": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@cairn/core": "0.1.0",
+    "@cairn/core": "0.1.0-alpha.1",
     "@opencode/plugin": "^2.4.5"
   }
 }

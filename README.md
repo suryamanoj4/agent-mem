@@ -2,8 +2,9 @@
 
 Persistent, host-agnostic memory and learning for coding agents.
 
-> **Status: pre-1.0.** The core memory, skill, CLI, and OpenCode flows are
-> implemented and tested. Interfaces may still change before 1.0.
+> **Status: alpha (`0.1.0-alpha.1`).** The core memory, skill, CLI, and OpenCode
+> flows are implemented and tested. Interfaces may still change before 1.0. See
+> [CHANGELOG.md](CHANGELOG.md) for the release notes.
 
 Cairn gives coding agents a durable memory layer that survives sessions,
 context compaction, and agent handoffs. It is designed around small curated
@@ -42,7 +43,8 @@ instructions human-owned.
 - **Bounded overlay edits**: add, replace, and remove using a unique `oldText`.
 - **Managed skill cleanup**: archived skills only, dry-run by default.
 - **Workstream decisions** with full-text search.
-- **Advisory or strict file locks** with TTL expiry and heartbeat.
+- **Advisory or strict file locks** with TTL expiry and heartbeat for
+  structured write tools.
 - **Approval-first proposals** for memory, skill, and merge changes.
 - **Privacy filtering** for secrets, ignore rules, invisible characters, and
   prompt-injection patterns.
@@ -60,7 +62,9 @@ packages/
 docs/
   architecture.md   System design and invariants
   roadmap.md        Delivery phases
+  releasing.md      Tag, pack, and publish checklist
   adr/              Architecture decision records
+CHANGELOG.md        Release notes
 install.sh          One-command source installer
 ```
 
@@ -278,8 +282,11 @@ Locks coordinate file edits across agents and worktrees.
   session does not make a lock foreign.
 - Writes outside the project root are not forced through the project lock path.
 
-Strict locks govern structured write/edit/patch tools. Shell commands are not
-intercepted.
+Advisory and strict locks are coordination between Cairn-aware agents. Both
+modes only cover structured write/edit/patch tools that the host adapter can
+intercept. They do not intercept arbitrary shell commands, scripts, package
+managers, git operations, or edits made outside the host, and strict mode is not
+an OS sandbox.
 
 ## Decisions and workstreams
 
@@ -383,6 +390,8 @@ The CLI adapter shares the same SQLite store as the plugin:
 ```sh
 cairn status
 cairn context
+cairn backup
+cairn backup --output ~/backups/cairn-$(date +%Y%m%d).db
 cairn memory prefer "Prefer concise answers."
 cairn memory remember "Use npm workspaces." \
   --scope project --kind convention --project my-repo
@@ -410,6 +419,32 @@ Use `--home` or `CAIRN_HOME` to point the CLI at a different cairn home.
 The legacy importer skips archived rows, preserves timestamps, and uses a
 source-scoped idempotency key so repeated imports are safe.
 
+### Backup and restore
+
+Create a consistent SQLite snapshot without stopping the plugin:
+
+```sh
+cairn backup
+cairn backup --output ~/backups/cairn-$(date +%Y%m%d).db
+```
+
+`cairn backup` uses SQLite `VACUUM INTO`, writes a timestamped file under
+`<home>/backups/` by default, and refuses to overwrite an existing target. The
+result is a complete, standalone `cairn.db` copy.
+
+To restore:
+
+1. Stop OpenCode and any CLI process using the database.
+2. Copy the backup over `<home>/cairn.db`.
+3. Remove stale `<home>/cairn.db-wal` and `<home>/cairn.db-shm` sidecars left
+   from the replaced database.
+4. Start OpenCode or run `cairn status`. Migrations run automatically on the
+   next open.
+
+Cairn refuses to open a database whose schema is newer than the installed
+build, so restore a backup taken with the same or an older release and let the
+next open migrate it forward.
+
 ## Development
 
 Requires Node.js 22 or newer.
@@ -427,13 +462,17 @@ npm run typecheck   # Type-check without emitting
 npm test            # Run tests
 npm run lint        # Lint with Biome
 npm run format      # Format with Biome
+
+# Smoke test the built CLI against an isolated home
+CAIRN_HOME="$(mktemp -d)" node packages/adapter-cli/dist/bin.js status
 ```
 
-Current test suite: **12 files / 85 tests**.
+Current test suite: **15 files / 94 tests**.
 
 ## Publishing
 
-The three scoped packages are publish-ready under `packages/`:
+The three scoped packages are publish-ready under `packages/` at
+`0.1.0-alpha.1`. They are not published automatically.
 
 ```sh
 npm login
@@ -442,22 +481,37 @@ npm run pack:all      # writes tarballs to dist-packages/
 npm run publish:all   # publishes core, then opencode, then cli
 ```
 
-`@cairn/opencode` depends on the exact `@cairn/core` version, so publish
-core first. `publish:all` does that order for you.
+`@cairn/opencode` and `@cairn/cli` depend on the exact `@cairn/core` version, so
+publish core first. `publish:all` does that order for you.
+
+The `Release` GitHub workflow runs on `v*` tags or manually, checks the
+workspace, packs all three packages, and uploads the tarballs. It publishes only
+when a maintainer runs it manually with `publish: true` and the `NPM_TOKEN`
+secret is configured. See [docs/releasing.md](docs/releasing.md) for the tag and
+publish checklist. Maintainers create the tag explicitly; CI does not.
 
 ## Known limitations
 
-- Identity is resolved from the plugin setup location, not re-resolved for every
-  session move or multi-project server.
-- The CLI and plugin can disagree on the default project key unless both use the
-  same project identity.
-- Local-shim and package installation can potentially register the plugin twice.
-- Strict locks cover structured write tools, not arbitrary shell commands.
-- `npm audit` reports transitive vulnerabilities through the current
-  `@opencode/plugin` dependency; upstream has no fix at the time of writing.
-- Privacy filtering is best-effort, not a complete secret detector.
-- Concurrent creation of two skills at the same path is not fully transactional;
-  overlay edits use compare-and-swap and retry.
+- Alpha interfaces may change before 1.0.
+- Identity is resolved per tool/session call from
+  `Session.Info.location.directory`, falling back to the canonical project root
+  when the host cannot read the session. Sessions that do not expose a location
+  use that fallback key.
+- Setup warns but cannot remove a Cairn shim registered in the opposite scope
+  (global vs project); only one plugin registration should be active.
+- Advisory and strict locks cover structured write/edit/patch tools only. They
+  do not intercept arbitrary shell commands, scripts, or out-of-host edits, and
+  strict mode is not an OS sandbox.
+- `npm audit` reports 17 transitive advisories through the current
+  `@opencode/plugin` dependency (3 critical, 1 high, 13 moderate as of
+  2026-12-07); upstream has no fix at 2.4.5. See [SECURITY.md](SECURITY.md) for
+  the risk note. `@cairn/core` has no runtime dependencies.
+- Privacy filtering and secret redaction are best-effort, not a complete DLP or
+  secret detector.
+- SQLite storage is local to one machine; there is no multi-machine sync in this
+  alpha.
+- Host skill registries may need `/reload` or a new session to pick up a newly
+  projected managed skill.
 
 ## Contributing
 

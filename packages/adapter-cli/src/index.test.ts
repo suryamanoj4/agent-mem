@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -290,6 +290,28 @@ describe("CLI adapter", () => {
       .get(skill.id) as { count: number };
     database.close();
     expect(row.count).toBe(0);
+  });
+
+  it("creates a usable backup and refuses to overwrite an existing target", async () => {
+    const output = join(home, "backups", "manual.db");
+
+    const created = await runCli(["backup", "--output", output, "--home", home]);
+    expect(created.code).toBe(0);
+    expect(parseJson(created.stdout)).toMatchObject({ path: output });
+    const backupStat = await stat(output);
+    expect(backupStat.size).toBeGreaterThan(0);
+
+    const backup = new DatabaseSync(output);
+    const tables = backup.prepare("SELECT count(*) AS count FROM schema_migrations").get() as {
+      count: number;
+    };
+    backup.close();
+    expect(tables.count).toBeGreaterThan(0);
+
+    const repeated = await runCli(["backup", "--output", output, "--home", home]);
+    expect(repeated.code).toBe(1);
+    expect(repeated.stderr).toContain("already exists");
+    expect((await stat(output)).size).toBe(backupStat.size);
   });
 
   it("imports legacy decisions idempotently and preserves timestamps", async () => {

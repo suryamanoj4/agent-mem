@@ -706,8 +706,22 @@ export class SkillService {
       updatedAt: now,
     };
 
-    await this.deps.projection.write(skill.path, content);
-    await this.deps.store.save(skill);
+    try {
+      await this.deps.store.save(skill);
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("UNIQUE constraint failed")) {
+        throw new ConflictError(`A managed skill already exists at ${proposal.targetPath}.`);
+      }
+      throw error;
+    }
+
+    try {
+      await this.deps.projection.write(skill.path, content);
+    } catch (error) {
+      await this.deps.store.remove(skill.id);
+      throw error;
+    }
+
     const revision = await this.saveRevision(skill, content, "proposal:create");
     await this.markApplied(proposal.id, now, revision);
     return skill;
