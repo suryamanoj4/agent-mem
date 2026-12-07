@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish @cairn packages to npm. Requires the NPM_TOKEN secret.
+        description: Publish @cairn-dev packages to npm. Requires the NPM_TOKEN secret.
         type: boolean
         default: false
 

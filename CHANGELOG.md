@@ -10,7 +10,7 @@ First public alpha of the TypeScript rewrite. Interfaces may change before 1.0.
 
 ### Added
 
-- Host-agnostic TypeScript core (`@cairn/core`) with domain services, ports, and
+- Host-agnostic TypeScript core (`@cairn-dev/core`) with domain services, ports, and
   a SQLite adapter using WAL, FTS5, and schema migrations (current schema v6).
 - Four memory scopes (`user`, `agent`, `project`, `workstream`) with separate
   character budgets, deduplication, revisions, and approval rules.
@@ -25,9 +25,9 @@ First public alpha of the TypeScript rewrite. Interfaces may change before 1.0.
   worktree-scoped paths.
 - Privacy filtering before durable writes and context egress: ignore patterns,
   prompt-injection detection, invisible-Unicode stripping, and secret redaction.
-- OpenCode V2 adapter (`@cairn/opencode`) exposing the `cairn` tool namespace,
+- OpenCode V2 adapter (`@cairn-dev/opencode`) exposing the `cairn` tool namespace,
   `/memory*` and `/skill*` commands, hooks, and managed skill projection.
-- Generic CLI (`@cairn/cli`) for status, context, memory, proposals, skills,
+- Generic CLI (`@cairn-dev/cli`) for status, context, memory, proposals, skills,
   legacy decision import, and OpenCode setup.
 - `cairn backup [--output <path>]` using SQLite `VACUUM INTO` for consistent
   online backups.
@@ -55,7 +55,7 @@ First public alpha of the TypeScript rewrite. Interfaces may change before 1.0.
   default; workstream notes stay low-friction and session-local.
 - Strict locks apply to structured write/edit/patch tools intercepted by the
   host adapter. They do not sandbox arbitrary shell commands.
-- `@cairn/core` has no runtime dependencies. The OpenCode adapter's transitive
+- `@cairn-dev/core` has no runtime dependencies. The OpenCode adapter's transitive
   dependency advisories are documented in [SECURITY.md](SECURITY.md).
 
 ### Known limitations

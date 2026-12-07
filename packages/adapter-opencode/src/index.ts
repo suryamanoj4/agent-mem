@@ -5,7 +5,7 @@ import type {
   ExternalSkillSummary,
   SkillChangeResult,
   SkillMergeResult,
-} from "@cairn/core";
+} from "@cairn-dev/core";
 import { Plugin } from "@opencode/plugin";
 import {
   type HostIdentity,
@@ -25,7 +25,7 @@ import type { OpenCodeContext } from "./types.js";
 
 export type { OpenCodeAdapterOptions, OpenCodeRuntime } from "./runtime.js";
 export { createOpenCodeRuntime } from "./runtime.js";
-export const OPENCODE_ADAPTER_NAME = "@cairn/opencode";
+export const OPENCODE_ADAPTER_NAME = "@cairn-dev/opencode";
 
 type ToolResult = { content: string; metadata?: Record<string, unknown> };
 

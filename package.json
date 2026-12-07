@@ -19,8 +19,8 @@
     "lint": "biome check .",
     "format": "biome format --write .",
     "check": "npm run typecheck && npm run lint && npm test",
-    "pack:all": "npm run build && rm -rf dist-packages && mkdir -p dist-packages && npm pack --workspace @cairn/core --pack-destination dist-packages && npm pack --workspace @cairn/opencode --pack-destination dist-packages && npm pack --workspace @cairn/cli --pack-destination dist-packages",
-    "publish:all": "npm run build && npm publish --workspace @cairn/core --access public && npm publish --workspace @cairn/opencode --access public && npm publish --workspace @cairn/cli --access public"
+    "pack:all": "npm run build && rm -rf dist-packages && mkdir -p dist-packages && npm pack --workspace @cairn-dev/core --pack-destination dist-packages && npm pack --workspace @cairn-dev/opencode --pack-destination dist-packages && npm pack --workspace @cairn-dev/cli --pack-destination dist-packages",
+    "publish:all": "npm run build && npm publish --workspace @cairn-dev/core --access public --tag next && npm publish --workspace @cairn-dev/opencode --access public --tag next && npm publish --workspace @cairn-dev/cli --access public --tag next"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",

@@ -1,5 +1,5 @@
 {
-  "name": "@cairn/core",
+  "name": "@cairn-dev/core",
   "version": "0.1.0-alpha.1",
   "description": "Host-agnostic memory and learning core for coding agents.",
   "license": "MIT",

@@ -34,12 +34,12 @@ current alpha line is `0.1.0-alpha.1`.
 
 ## Dependency risk
 
-`@cairn/core` has **no runtime dependencies**. It uses Node built-ins, including
-`node:sqlite`, and the `@cairn/cli` package depends only on `@cairn/core`. Cairn's
+`@cairn-dev/core` has **no runtime dependencies**. It uses Node built-ins, including
+`node:sqlite`, and the `@cairn-dev/cli` package depends only on `@cairn-dev/core`. Cairn's
 core memory, approval, lock, and SQLite code therefore introduces no third-party
 runtime packages.
 
-`@cairn/opencode` depends on `@opencode/plugin@^2.4.5` to integrate with the
+`@cairn-dev/opencode` depends on `@opencode/plugin@^2.4.5` to integrate with the
 OpenCode host. As of 2026-12-07, `npm audit` reports **17 transitive advisories**
 in that dependency tree: 3 critical, 1 high, and 13 moderate. Most are in
 npm/pacote, `tar`, `cross-spawn`, `glob`/`minimatch`, and related packaging
@@ -48,7 +48,7 @@ line, and the advisories have no non-breaking `npm audit fix` path.
 
 What this means:
 
-- Installing or enabling `@cairn/opencode` inherits this transitive risk. Core
+- Installing or enabling `@cairn-dev/opencode` inherits this transitive risk. Core
   and CLI do not import those packages.
 - The affected paths are primarily package/archive handling and process
   spawning used by plugin tooling, not Cairn's memory or database logic.

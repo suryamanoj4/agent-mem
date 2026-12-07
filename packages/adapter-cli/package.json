@@ -1,5 +1,5 @@
 {
-  "name": "@cairn/cli",
+  "name": "@cairn-dev/cli",
   "version": "0.1.0-alpha.1",
   "description": "Command-line adapter and setup tool for cairn.",
   "license": "MIT",
@@ -13,7 +13,7 @@
     }
   },
   "bin": {
-    "cairn": "./dist/bin.js"
+    "cairn": "dist/bin.js"
   },
   "files": [
     "dist/**/*.js",
@@ -41,6 +41,6 @@
     "build": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@cairn/core": "0.1.0-alpha.1"
+    "@cairn-dev/core": "0.1.0-alpha.1"
   }
 }

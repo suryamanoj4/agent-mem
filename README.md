@@ -481,8 +481,10 @@ npm run pack:all      # writes tarballs to dist-packages/
 npm run publish:all   # publishes core, then opencode, then cli
 ```
 
-`@cairn/opencode` and `@cairn/cli` depend on the exact `@cairn/core` version, so
-publish core first. `publish:all` does that order for you.
+`@cairn-dev/opencode` and `@cairn-dev/cli` depend on the exact
+`@cairn-dev/core` version, so publish core first. `publish:all` does that order
+for you and publishes under the `next` dist-tag so the alpha does not become
+`latest`.
 
 The `Release` GitHub workflow runs on `v*` tags or manually, checks the
 workspace, packs all three packages, and uploads the tarballs. It publishes only
@@ -505,7 +507,7 @@ publish checklist. Maintainers create the tag explicitly; CI does not.
 - `npm audit` reports 17 transitive advisories through the current
   `@opencode/plugin` dependency (3 critical, 1 high, 13 moderate as of
   2026-12-07); upstream has no fix at 2.4.5. See [SECURITY.md](SECURITY.md) for
-  the risk note. `@cairn/core` has no runtime dependencies.
+  the risk note. `@cairn-dev/core` has no runtime dependencies.
 - Privacy filtering and secret redaction are best-effort, not a complete DLP or
   secret detector.
 - SQLite storage is local to one machine; there is no multi-machine sync in this

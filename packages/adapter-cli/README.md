@@ -1,10 +1,10 @@
-# @cairn/cli
+# @cairn-dev/cli
 
 Command-line adapter and setup tool for
 [cairn](https://github.com/suryamanoj4/cairn).
 
 ```sh
-npm install -g @cairn/cli
+npm install -g @cairn-dev/cli
 cairn setup opencode
 cairn status
 ```

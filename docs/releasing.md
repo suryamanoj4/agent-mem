@@ -1,8 +1,8 @@
 # Releasing Cairn
 
 Cairn uses one version for the repository and all three published packages:
-`@cairn/core`, `@cairn/opencode`, and `@cairn/cli`. The current release line is
-`0.1.0-alpha.1`.
+`@cairn-dev/core`, `@cairn-dev/opencode`, and `@cairn-dev/cli`. The current
+release line is `0.1.0-alpha.1`.
 
 The release workflow builds, checks, and packs artifacts. It never publishes on
 a tag push. Publishing requires a manual `workflow_dispatch` run with
@@ -15,7 +15,7 @@ a tag push. Publishing requires a manual `workflow_dispatch` run with
    - `packages/core/package.json`
    - `packages/adapter-opencode/package.json`
    - `packages/adapter-cli/package.json`
-   - the pinned `@cairn/core` dependency in the two adapter packages
+   - the pinned `@cairn-dev/core` dependency in the two adapter packages
    - `CLI_VERSION` in `packages/adapter-cli/src/index.ts`
 2. Update `CHANGELOG.md`.
 3. Refresh the lockfile and verify the workspace:
@@ -63,12 +63,14 @@ It does not publish.
 Publishing is deliberately manual:
 
 1. Confirm the `NPM_TOKEN` secret exists in the repository and belongs to an
-   account that can publish the `@cairn` scope.
+   account that can publish the `@cairn-dev` scope.
 2. In GitHub Actions, open **Release**, choose **Run workflow**, select the
    release commit, set **publish** to `true`, and run it.
 3. Approve the `npm-publish` environment if protection rules are configured.
 4. The publish job verifies that `NPM_TOKEN` is present, then runs
-   `npm run publish:all` in dependency order: core, opencode, cli.
+   `npm run publish:all` in dependency order: core, opencode, cli. Each package
+   is published with `--access public --tag next`, so the alpha does not become
+   the `latest` dist-tag.
 
 If the token is missing, the job fails before publishing anything. Tag pushes
 can never publish.
@@ -80,12 +82,13 @@ and `npm run pack:all`:
 
 ```sh
 npm login
-npm publish --workspace @cairn/core --access public
-npm publish --workspace @cairn/opencode --access public
-npm publish --workspace @cairn/cli --access public
+npm publish --workspace @cairn-dev/core --access public --tag next
+npm publish --workspace @cairn-dev/opencode --access public --tag next
+npm publish --workspace @cairn-dev/cli --access public --tag next
 ```
 
-Publish core first: the adapters pin the exact core version.
+Publish core first: the adapters pin the exact core version. `--tag next` keeps
+the alpha release off the `latest` dist-tag.
 
 ## After publishing
 

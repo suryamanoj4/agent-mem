@@ -15,14 +15,18 @@ import {
   type ProposalStatus,
   resolveConfig,
   SkillService,
-} from "@cairn/core";
-import { createPrivacyFilter } from "@cairn/core/privacy";
-import { FileSkillProjection } from "@cairn/core/skills";
-import { createSqliteStores, openSqliteDatabase, type SqliteDatabase } from "@cairn/core/sqlite";
+} from "@cairn-dev/core";
+import { createPrivacyFilter } from "@cairn-dev/core/privacy";
+import { FileSkillProjection } from "@cairn-dev/core/skills";
+import {
+  createSqliteStores,
+  openSqliteDatabase,
+  type SqliteDatabase,
+} from "@cairn-dev/core/sqlite";
 import { importLegacyDecisions } from "./legacy-import.js";
 import { setupOpenCode } from "./setup.js";
 
-export const CLI_ADAPTER_NAME = "@cairn/cli";
+export const CLI_ADAPTER_NAME = "@cairn-dev/cli";
 const CLI_VERSION = "0.1.0-alpha.1";
 
 const MEMORY_SCOPES: readonly MemoryScope[] = ["user", "agent", "project", "workstream"];
@@ -74,7 +78,7 @@ export function helpText(): string {
     "Setup options:",
     "  --scope <scope>        global or project for setup opencode",
     "  --local-plugin <dir>   register a built local plugin directory",
-    "  --package <spec>       npm package spec (default @cairn/opencode@latest)",
+    "  --package <spec>       npm package spec (default @cairn-dev/opencode@latest)",
     "  --opencode-dir <dir>   OpenCode config directory",
     "  --project-dir <dir>    project root for project-scoped setup",
     "  --skip-plugin          create config/home without registering the plugin",

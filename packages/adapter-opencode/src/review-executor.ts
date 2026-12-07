@@ -5,7 +5,7 @@ import type {
   ReviewExecutor,
   ReviewInput,
   ReviewResult,
-} from "@cairn/core";
+} from "@cairn-dev/core";
 import type { OpenCodeContext } from "./types.js";
 
 const MEMORY_KINDS: readonly MemoryKind[] = [

@@ -54,14 +54,14 @@ describe("OpenCode setup", () => {
       home,
       opencodeDir,
       projectDir,
-      packageSpec: "@cairn/opencode@test",
+      packageSpec: "@cairn-dev/opencode@test",
     });
 
-    expect(result.plugin).toEqual({ mode: "package", spec: "@cairn/opencode@test" });
+    expect(result.plugin).toEqual({ mode: "package", spec: "@cairn-dev/opencode@test" });
     expect(result.warnings.join(" ")).toContain("Removed 2 local cairn plugin shim(s)");
     expect(spawnSyncMock).toHaveBeenCalledWith(
       "opencode",
-      ["plugin", "add", "@cairn/opencode@test"],
+      ["plugin", "add", "@cairn-dev/opencode@test"],
       expect.objectContaining({ encoding: "utf8", stdio: "inherit" }),
     );
     expect(() => readFileSync(globalShim)).toThrow();
@@ -95,7 +95,7 @@ describe("OpenCode setup", () => {
       home,
       opencodeDir,
       projectDir,
-      packageSpec: "@cairn/opencode@test",
+      packageSpec: "@cairn-dev/opencode@test",
       dryRun: true,
     });
 

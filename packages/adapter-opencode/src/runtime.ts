@@ -14,15 +14,15 @@ import {
   type ReviewExecutor,
   resolveConfig,
   SkillService,
-} from "@cairn/core";
-import { createPrivacyFilter } from "@cairn/core/privacy";
-import { FileSkillProjection } from "@cairn/core/skills";
+} from "@cairn-dev/core";
+import { createPrivacyFilter } from "@cairn-dev/core/privacy";
+import { FileSkillProjection } from "@cairn-dev/core/skills";
 import {
   createSqliteStores,
   openSqliteDatabase,
   type SqliteDatabase,
   type SqliteStores,
-} from "@cairn/core/sqlite";
+} from "@cairn-dev/core/sqlite";
 
 export interface OpenCodeAdapterOptions {
   readonly dataDir?: string;

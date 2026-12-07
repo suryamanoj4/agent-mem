@@ -65,8 +65,8 @@ This is a delivery sequence, not a promise of dates.
 
 - Generic CLI adapter.
 - One-command source installer and `cairn setup opencode` — implemented.
-- Publish-ready `@cairn/core`, `@cairn/opencode`, and
-  `@cairn/cli` packages — implemented; npm publication requires registry
+- Publish-ready `@cairn-dev/core`, `@cairn-dev/opencode`, and
+  `@cairn-dev/cli` packages — implemented; npm publication requires registry
   authentication.
 - Additional host adapters.
 - RPC/UI surfaces for proposal review.
