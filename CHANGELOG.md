@@ -4,7 +4,7 @@ All notable changes to Cairn are recorded here. The project follows
 [Semantic Versioning](https://semver.org/) and this file follows the spirit of
 [Keep a Changelog](https://keepachangelog.com/).
 
-## [Unreleased]
+## [0.1.0-alpha.3] - 2026-12-07
 
 ### Fixed
 
@@ -23,6 +23,12 @@ All notable changes to Cairn are recorded here. The project follows
 - `docs/harness-integration.md` documents project identity, read scoping,
   proposal visibility, programmatic approval, and remembered-versus-executed
   semantics.
+
+### Changed
+
+- Internal package pins track `0.1.0-alpha.3`.
+- `CAIRN_PROJECT` and `CAIRN_WORKSTREAM` are now honored by the OpenCode adapter,
+  matching the CLI and making benchmark workspaces easy to isolate.
 
 ## [0.1.0-alpha.2] - 2026-12-07
 

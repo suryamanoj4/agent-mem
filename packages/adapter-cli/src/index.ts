@@ -28,7 +28,7 @@ import { importLegacyDecisions } from "./legacy-import.js";
 import { setupOpenCode } from "./setup.js";
 
 export const CLI_ADAPTER_NAME = "@cairn-dev/cli";
-const CLI_VERSION = "0.1.0-alpha.2";
+const CLI_VERSION = "0.1.0-alpha.3";
 
 const MEMORY_SCOPES: readonly MemoryScope[] = ["user", "agent", "project", "workstream"];
 const MEMORY_KINDS = ["preference", "fact", "convention", "lesson", "constraint"] as const;

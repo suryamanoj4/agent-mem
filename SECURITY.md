@@ -30,7 +30,7 @@ Security-sensitive areas include:
 ## Supported versions
 
 `cairn` is pre-1.0. Security fixes are applied to the current `main` branch. The
-current alpha line is `0.1.0-alpha.2`.
+current alpha line is `0.1.0-alpha.3`.
 
 ## Dependency risk
 
