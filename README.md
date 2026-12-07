@@ -25,7 +25,8 @@ bounded context snapshot into the session.
 | [`@cairn-dev/opencode`](https://www.npmjs.com/package/@cairn-dev/opencode) | OpenCode V2 plugin                  | `npm install @cairn-dev/opencode@next` |
 | [`@cairn-dev/cli`](https://www.npmjs.com/package/@cairn-dev/cli)           | CLI, setup, backup, legacy import   | `npm install -g @cairn-dev/cli@next`   |
 
-Packages are published on the `next` tag while Cairn is alpha. See the
+Alpha releases are published on the `next` tag; `0.1.0-alpha.2` is also the
+current `latest`. See the
 [v0.1.0-alpha.2 release](https://github.com/suryamanoj4/cairn/releases/tag/v0.1.0-alpha.2).
 
 ## Quick start: OpenCode
@@ -35,8 +36,10 @@ npm install -g @cairn-dev/cli@next
 cairn setup opencode
 ```
 
-Open a **new** OpenCode session. The plugin creates `~/.cairn`, its SQLite
-database, and a global plugin shim at `~/.config/opencode/plugins/cairn.ts`.
+Open a **new** OpenCode session. Setup creates `~/.cairn`, its SQLite database,
+and registers the plugin with OpenCode. When you install from a local checkout
+with `--local-plugin`, it uses a plugin shim at
+`~/.config/opencode/plugins/cairn.ts` instead.
 
 Verify:
 
@@ -85,8 +88,8 @@ node packages/adapter-cli/dist/bin.js setup opencode \
 ```
 
 Use `cairn setup opencode --skip-plugin` if you only want the home/config and
-database. Use `--scope project` to register the shim in a project instead of
-globally.
+database. With `--local-plugin`, use `--scope project` to register the shim in a
+project instead of globally.
 
 ## Why Cairn
 
@@ -338,7 +341,7 @@ npm run build
 ```
 
 Useful scripts: `npm run typecheck`, `npm test`, `npm run lint`, `npm run format`.
-Current suite: **16 files / 98 tests**.
+Current suite: **16 files / 99 tests**.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md), [docs/architecture.md](docs/architecture.md),
 [docs/roadmap.md](docs/roadmap.md), and [SECURITY.md](SECURITY.md) for deeper

@@ -14,7 +14,7 @@ This is a delivery sequence, not a promise of dates.
   backup, memory, proposal approval, managed-skill administration,
   archived-skill cleanup, an idempotent importer for legacy decision databases,
   and one-command OpenCode setup via `install.sh` or `cairn setup opencode`. The
-  `0.1.0-alpha.2` packages are publish-ready and the release workflow is in
+  `0.1.0-alpha.2` packages are published on npm and the release workflow is in
   place; npm publication remains a manual, token-gated step. A second host
   adapter is still open.
 - The OpenCode adapter has end-to-end coverage for tools, hooks, commands,
