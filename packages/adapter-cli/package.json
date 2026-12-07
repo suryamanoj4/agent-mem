@@ -1,6 +1,6 @@
 {
   "name": "@cairn-dev/cli",
-  "version": "0.1.0-alpha.1",
+  "version": "0.1.0-alpha.2",
   "description": "Command-line adapter and setup tool for cairn.",
   "license": "MIT",
   "type": "module",
@@ -41,6 +41,6 @@
     "build": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@cairn-dev/core": "0.1.0-alpha.1"
+    "@cairn-dev/core": "0.1.0-alpha.2"
   }
 }

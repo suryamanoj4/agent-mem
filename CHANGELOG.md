@@ -4,6 +4,31 @@ All notable changes to Cairn are recorded here. The project follows
 [Semantic Versioning](https://semver.org/) and this file follows the spirit of
 [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.1.0-alpha.2] - 2026-12-07
+
+### Added
+
+- Always-on Cairn operating protocol injected into the session system context. It
+  teaches the model when to use memory, decisions, skills, locks, and approvals
+  without requiring the user to name tools manually.
+- A three-session smoke evaluation of proactive tool selection: 23 Cairn tool
+  calls (6/10/7 per session) without tool names in the prompts, including one
+  overlay correction whose approved base remained unchanged until consolidation.
+- `cairn setup opencode` now installs the `next` dist-tag by default, matching
+  the alpha install instructions.
+
+### Fixed
+
+- `cairn proposals approve` can now apply skill proposals for project-scoped
+  skills stored under `<project>/.opencode/skills/cairn/...`; the CLI projection
+  roots now include the OpenCode project skill namespace.
+
+### Changed
+
+- Rewrote the README around install, verification, the always-on protocol,
+  feature surface, tools, commands, configuration, and known limitations.
+- Internal package pins track `0.1.0-alpha.2`.
+
 ## [0.1.0-alpha.1] - 2026-12-07
 
 First public alpha of the TypeScript rewrite. Interfaces may change before 1.0.

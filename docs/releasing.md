@@ -2,7 +2,7 @@
 
 Cairn uses one version for the repository and all three published packages:
 `@cairn-dev/core`, `@cairn-dev/opencode`, and `@cairn-dev/cli`. The current
-release line is `0.1.0-alpha.1`.
+release line is `0.1.0-alpha.2`.
 
 The release workflow builds, checks, and packs artifacts. It never publishes on
 a tag push. Publishing requires a manual `workflow_dispatch` run with
@@ -40,7 +40,7 @@ a tag push. Publishing requires a manual `workflow_dispatch` run with
 
    ```sh
    git add -A
-   git commit -m "Release 0.1.0-alpha.1"
+   git commit -m "Release 0.1.0-alpha.2"
    git push origin main
    ```
 
@@ -50,8 +50,8 @@ Create the tag only when the release is ready. Do not create it as part of a
 normal code change:
 
 ```sh
-git tag -a v0.1.0-alpha.1 -m "cairn 0.1.0-alpha.1"
-git push origin v0.1.0-alpha.1
+git tag -a v0.1.0-alpha.2 -m "cairn 0.1.0-alpha.2"
+git push origin v0.1.0-alpha.2
 ```
 
 The `Release` workflow runs on `v*` tags. It runs `npm ci`, `npm run check`, and

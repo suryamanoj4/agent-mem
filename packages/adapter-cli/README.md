@@ -4,7 +4,7 @@ Command-line adapter and setup tool for
 [cairn](https://github.com/suryamanoj4/cairn).
 
 ```sh
-npm install -g @cairn-dev/cli
+npm install -g @cairn-dev/cli@next
 cairn setup opencode
 cairn status
 ```

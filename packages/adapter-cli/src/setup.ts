@@ -166,7 +166,7 @@ export async function setupOpenCode(options: SetupOpenCodeOptions): Promise<Setu
       writeLocalPlugin(options, shim, join(pluginPath, "dist", "index.js"));
       plugin = { mode: "local", path: pluginPath, shim };
     } else {
-      const spec = options.packageSpec ?? "@cairn-dev/opencode@latest";
+      const spec = options.packageSpec ?? "@cairn-dev/opencode@next";
       const removed = [globalShim, projectShim].filter((shim) =>
         removeManagedShim(shim, options.dryRun === true),
       ).length;

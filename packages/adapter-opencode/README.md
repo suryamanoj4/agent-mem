@@ -3,7 +3,7 @@
 OpenCode V2 plugin adapter for [cairn](https://github.com/suryamanoj4/cairn).
 
 ```sh
-opencode plugin add @cairn-dev/opencode@latest
+opencode plugin add @cairn-dev/opencode@next
 ```
 
 Or install everything with one command from the repository:

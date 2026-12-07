@@ -27,7 +27,7 @@ import { importLegacyDecisions } from "./legacy-import.js";
 import { setupOpenCode } from "./setup.js";
 
 export const CLI_ADAPTER_NAME = "@cairn-dev/cli";
-const CLI_VERSION = "0.1.0-alpha.1";
+const CLI_VERSION = "0.1.0-alpha.2";
 
 const MEMORY_SCOPES: readonly MemoryScope[] = ["user", "agent", "project", "workstream"];
 const MEMORY_KINDS = ["preference", "fact", "convention", "lesson", "constraint"] as const;
@@ -78,7 +78,7 @@ export function helpText(): string {
     "Setup options:",
     "  --scope <scope>        global or project for setup opencode",
     "  --local-plugin <dir>   register a built local plugin directory",
-    "  --package <spec>       npm package spec (default @cairn-dev/opencode@latest)",
+    "  --package <spec>       npm package spec (default @cairn-dev/opencode@next)",
     "  --opencode-dir <dir>   OpenCode config directory",
     "  --project-dir <dir>    project root for project-scoped setup",
     "  --skip-plugin          create config/home without registering the plugin",

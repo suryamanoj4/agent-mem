@@ -68,6 +68,17 @@ describe("OpenCode setup", () => {
     expect(() => readFileSync(projectShim)).toThrow();
   });
 
+  it("installs the next dist-tag by default", async () => {
+    const result = await setupOpenCode({ home, opencodeDir, projectDir });
+
+    expect(result.plugin).toEqual({ mode: "package", spec: "@cairn-dev/opencode@next" });
+    expect(spawnSyncMock).toHaveBeenCalledWith(
+      "opencode",
+      ["plugin", "add", "@cairn-dev/opencode@next"],
+      expect.objectContaining({ encoding: "utf8", stdio: "inherit" }),
+    );
+  });
+
   it("warns when the opposite local shim already exists", async () => {
     writeShim(join(opencodeDir, "plugins", "cairn.ts"));
     const localPlugin = join(root, "local-plugin");

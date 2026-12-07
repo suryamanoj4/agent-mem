@@ -9,7 +9,7 @@
 
 Persistent, approval-first memory and learning for coding agents.
 
-> **Alpha (`0.1.0-alpha.1`).** Core memory, skills, CLI, and OpenCode flows work
+> **Alpha (`0.1.0-alpha.2`).** Core memory, skills, CLI, and OpenCode flows work
 > and are tested. Interfaces may still change before 1.0.
 
 Cairn gives a coding agent durable memory that survives new sessions, context
@@ -26,7 +26,7 @@ bounded context snapshot into the session.
 | [`@cairn-dev/cli`](https://www.npmjs.com/package/@cairn-dev/cli)           | CLI, setup, backup, legacy import   | `npm install -g @cairn-dev/cli@next`   |
 
 Packages are published on the `next` tag while Cairn is alpha. See the
-[v0.1.0-alpha.1 release](https://github.com/suryamanoj4/cairn/releases/tag/v0.1.0-alpha.1).
+[v0.1.0-alpha.2 release](https://github.com/suryamanoj4/cairn/releases/tag/v0.1.0-alpha.2).
 
 ## Quick start: OpenCode
 
