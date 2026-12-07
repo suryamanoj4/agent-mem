@@ -1,10 +1,29 @@
 # Cairn
 
+[![CI](https://github.com/suryamanoj4/cairn/actions/workflows/ci.yml/badge.svg)](https://github.com/suryamanoj4/cairn/actions/workflows/ci.yml)
+[![npm core](https://img.shields.io/npm/v/@cairn-dev/core?label=core&tag=next)](https://www.npmjs.com/package/@cairn-dev/core)
+[![npm opencode](https://img.shields.io/npm/v/@cairn-dev/opencode?label=opencode&tag=next)](https://www.npmjs.com/package/@cairn-dev/opencode)
+[![npm cli](https://img.shields.io/npm/v/@cairn-dev/cli?label=cli&tag=next)](https://www.npmjs.com/package/@cairn-dev/cli)
+[![release](https://img.shields.io/github/v/release/suryamanoj4/cairn?include_prereleases&label=release)](https://github.com/suryamanoj4/cairn/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Persistent, host-agnostic memory and learning for coding agents.
 
 > **Status: alpha (`0.1.0-alpha.1`).** The core memory, skill, CLI, and OpenCode
 > flows are implemented and tested. Interfaces may still change before 1.0. See
 > [CHANGELOG.md](CHANGELOG.md) for the release notes.
+
+## Packages
+
+| Package                                                                    | Purpose                                          | Install                                |
+| -------------------------------------------------------------------------- | ------------------------------------------------ | -------------------------------------- |
+| [`@cairn-dev/core`](https://www.npmjs.com/package/@cairn-dev/core)         | Storage, services, privacy, and context assembly | `npm install @cairn-dev/core@next`     |
+| [`@cairn-dev/opencode`](https://www.npmjs.com/package/@cairn-dev/opencode) | OpenCode V2 plugin adapter                       | `npm install @cairn-dev/opencode@next` |
+| [`@cairn-dev/cli`](https://www.npmjs.com/package/@cairn-dev/cli)           | CLI, setup, backup, and legacy import            | `npm install -g @cairn-dev/cli@next`   |
+
+All three packages are published under the `next` tag. See the
+[v0.1.0-alpha.1 release](https://github.com/suryamanoj4/cairn/releases/tag/v0.1.0-alpha.1)
+for release archives and notes.
 
 Cairn gives coding agents a durable memory layer that survives sessions,
 context compaction, and agent handoffs. It is designed around small curated
