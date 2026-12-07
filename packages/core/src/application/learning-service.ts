@@ -1,9 +1,11 @@
 import type { CairnConfig } from "../config.js";
+import type { MemoryScope } from "../domain/memory.js";
 import type { LearningProposal } from "../domain/proposal.js";
 import type { PrivacyPolicy } from "../ports/privacy.js";
 import type { ReviewExecutor } from "../ports/review.js";
-import type { ProposalStore } from "../ports/stores.js";
+import type { MemoryStore, ProposalStore } from "../ports/stores.js";
 import type { Clock } from "../ports/system.js";
+import { sha256 } from "./hash.js";
 
 export type LearningSignalKind = "preference" | "correction" | "workflow" | "skill";
 
@@ -35,6 +37,7 @@ export interface LearningReviewResult {
 
 export interface LearningServiceDeps {
   readonly proposals: ProposalStore;
+  readonly memories?: MemoryStore;
   readonly clock: Clock;
   readonly config: CairnConfig;
   readonly privacy?: PrivacyPolicy;
@@ -101,6 +104,12 @@ export class LearningService {
       return { mode, signals, proposals: [], inputTokens: 0, outputTokens: 0 };
     }
 
+    const existing = await this.deps.proposals.list();
+    const seen = new Set(
+      existing
+        .filter((proposal) => proposal.status !== "superseded")
+        .map((proposal) => proposalFingerprint(proposal)),
+    );
     const created: LearningProposal[] = [];
     for (const proposal of result.proposals) {
       const content = this.inspect(proposal.proposedContent);
@@ -128,6 +137,22 @@ export class LearningService {
         source: "review",
         createdAt: proposal.createdAt || this.deps.clock.now().toISOString(),
       };
+      const fingerprint = proposalFingerprint(normalized);
+      if (seen.has(fingerprint)) {
+        continue;
+      }
+      if (normalized.kind === "memory_add" && this.deps.memories !== undefined) {
+        const current = await this.deps.memories.findActiveByHash(
+          normalized.scope as MemoryScope,
+          normalized.projectKey,
+          normalized.sessionId,
+          sha256(content),
+        );
+        if (current !== undefined) {
+          continue;
+        }
+      }
+      seen.add(fingerprint);
       created.push(await this.deps.proposals.create(normalized));
     }
 
@@ -205,4 +230,16 @@ export function detectLearningSignals(transcript: string): readonly LearningSign
 
 function truncate(input: string, maxChars: number): string {
   return input.length <= maxChars ? input : `${input.slice(0, Math.max(0, maxChars - 3))}...`;
+}
+
+/** Stable identity for duplicate suppression across review runs. */
+export function proposalFingerprint(proposal: LearningProposal): string {
+  return [
+    proposal.kind,
+    proposal.scope,
+    proposal.projectKey ?? "",
+    proposal.sessionId ?? "",
+    proposal.memoryKind ?? "",
+    proposal.proposedContent.trim().replace(/\s+/gu, " ").toLowerCase(),
+  ].join("\u0000");
 }

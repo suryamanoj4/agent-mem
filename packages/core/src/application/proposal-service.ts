@@ -1,4 +1,9 @@
-import type { LearningProposal, ProposalStatus } from "../domain/proposal.js";
+import {
+  type LearningProposal,
+  type ProposalScopeFilter,
+  type ProposalStatus,
+  proposalVisibleTo,
+} from "../domain/proposal.js";
 import type { ProposalStore } from "../ports/stores.js";
 import type { Clock } from "../ports/system.js";
 import { ConflictError, NotFoundError } from "./errors.js";
@@ -21,6 +26,33 @@ export class ProposalService {
 
   async listPending(): Promise<readonly LearningProposal[]> {
     return this.deps.store.list("pending");
+  }
+
+  async listScoped(
+    status: ProposalStatus | undefined,
+    filter: ProposalScopeFilter,
+  ): Promise<readonly LearningProposal[]> {
+    const proposals = await this.deps.store.list(status);
+    return proposals.filter((proposal) => proposalVisibleTo(proposal, filter));
+  }
+
+  async listPendingScoped(filter: ProposalScopeFilter): Promise<readonly LearningProposal[]> {
+    return this.listScoped("pending", filter);
+  }
+
+  async getScoped(id: string, filter: ProposalScopeFilter): Promise<LearningProposal | undefined> {
+    const proposal = await this.deps.store.getById(id);
+    return proposal !== undefined && proposalVisibleTo(proposal, filter) ? proposal : undefined;
+  }
+
+  async approveScoped(id: string, filter: ProposalScopeFilter): Promise<LearningProposal> {
+    await this.requireVisible(id, filter);
+    return this.resolve(id, "approved");
+  }
+
+  async rejectScoped(id: string, filter: ProposalScopeFilter): Promise<LearningProposal> {
+    await this.requireVisible(id, filter);
+    return this.resolve(id, "rejected");
   }
 
   async approve(id: string): Promise<LearningProposal> {
@@ -53,6 +85,14 @@ export class ProposalService {
       throw new NotFoundError("proposal", id);
     }
     return resolved;
+  }
+
+  private async requireVisible(id: string, filter: ProposalScopeFilter): Promise<LearningProposal> {
+    const proposal = await this.getScoped(id, filter);
+    if (proposal === undefined) {
+      throw new NotFoundError("proposal", id);
+    }
+    return proposal;
   }
 
   private async resolve(id: string, status: "approved" | "rejected"): Promise<LearningProposal> {

@@ -173,6 +173,8 @@ export class SqliteMemoryStore implements MemoryStore {
     if (sessionId !== undefined) {
       clauses.push("(scope != 'workstream' OR session_id = ?)");
       params.push(sessionId);
+    } else {
+      clauses.push("scope != 'workstream'");
     }
     const rows = this.database
       .prepare(

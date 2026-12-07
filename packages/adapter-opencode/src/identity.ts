@@ -27,10 +27,10 @@ export async function hostIdentity(
   }
   const projectRoot = sessionDirectory ?? String(context.location.project.canonical);
   return {
-    projectKey: options.projectKey ?? projectRoot,
+    projectKey: options.projectKey ?? envValue("CAIRN_PROJECT") ?? projectRoot,
     projectRoot,
     scopeKey: `worktree:${projectRoot}`,
-    workstream: options.workstream ?? sessionID,
+    workstream: options.workstream ?? envValue("CAIRN_WORKSTREAM") ?? sessionID,
     actor: `opencode:${agent}@${sessionID}`,
   };
 }
@@ -43,12 +43,17 @@ export function hostIdentitySync(
 ): HostIdentity {
   const projectRoot = String(context.location.project.canonical);
   return {
-    projectKey: options.projectKey ?? String(context.location.project.id),
+    projectKey: options.projectKey ?? envValue("CAIRN_PROJECT") ?? projectRoot,
     projectRoot,
     scopeKey: `worktree:${projectRoot}`,
-    workstream: options.workstream ?? sessionID,
+    workstream: options.workstream ?? envValue("CAIRN_WORKSTREAM") ?? sessionID,
     actor: `opencode:${agent}@${sessionID}`,
   };
+}
+
+function envValue(name: string): string | undefined {
+  const value = process.env[name]?.trim();
+  return value === undefined || value.length === 0 ? undefined : value;
 }
 
 export function projectRelativePath(projectRoot: string, input: string): string {

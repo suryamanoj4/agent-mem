@@ -7,6 +7,7 @@ import {
   type SqliteStores,
 } from "../adapters/sqlite/index.js";
 import { type CairnConfig, resolveConfig } from "../config.js";
+import type { LearningProposal } from "../domain/proposal.js";
 import type { Clock, IdGenerator } from "../ports/system.js";
 import { ContextAssembler } from "./context-assembler.js";
 import { DecisionService } from "./decision-service.js";
@@ -106,8 +107,52 @@ describe("memory service", () => {
     });
 
     const results = await memory.search("concise", { projectKey: "project-a" });
+    const otherProject = await memory.search("concise", { projectKey: "project-b" });
 
     expect(results.map((entry) => entry.content)).toContain("Prefer concise answers.");
+    expect(otherProject.map((entry) => entry.content)).toContain("Prefer concise answers.");
+  });
+
+  it("does not return project A memory from a project B search", async () => {
+    const { memory, proposals } = services();
+    const remembered = await memory.remember({
+      scope: "project",
+      projectKey: "project-a",
+      kind: "fact",
+      content: "Project A deployment secret is alpha.",
+      source: "agent",
+    });
+    if (remembered.status !== "pending_approval") {
+      throw new Error("Expected project memory to require approval.");
+    }
+    const approved = await proposals.approve(remembered.proposal.id);
+    await memory.applyProposal(approved);
+
+    const projectA = await memory.search("deployment", { projectKey: "project-a" });
+    const projectB = await memory.search("deployment", { projectKey: "project-b" });
+
+    expect(projectA.map((entry) => entry.content)).toEqual([
+      "Project A deployment secret is alpha.",
+    ]);
+    expect(projectB).toEqual([]);
+  });
+
+  it("excludes other workstreams from unscoped active memory counts", async () => {
+    const { memory } = services();
+    await memory.remember({
+      scope: "workstream",
+      projectKey: "project-a",
+      sessionId: "session-a",
+      kind: "fact",
+      content: "Session A temporary detail.",
+      source: "agent",
+    });
+
+    const scoped = await memory.listAllActive("project-a", "session-a");
+    const unscoped = await memory.listAllActive("project-a");
+
+    expect(scoped.map((entry) => entry.content)).toContain("Session A temporary detail.");
+    expect(unscoped.map((entry) => entry.content)).not.toContain("Session A temporary detail.");
   });
 
   it("rejects a fabricated approved proposal instead of trusting caller input", async () => {
@@ -261,6 +306,65 @@ describe("memory service", () => {
         source: "user",
       }),
     ).rejects.toMatchObject({ code: "privacy_blocked" });
+  });
+});
+
+describe("proposal scoping", () => {
+  it("lists and resolves only proposals visible to the current project and session", async () => {
+    const now = "2026-01-01T00:00:00.000Z";
+    const base: Omit<LearningProposal, "id" | "scope" | "projectKey" | "sessionId"> = {
+      kind: "memory_add",
+      targetType: "memory",
+      proposedContent: "Scoped proposal.",
+      evidence: [],
+      confidence: 0.9,
+      status: "pending",
+      source: "review",
+      createdAt: now,
+    };
+    await stores.proposals.create({
+      ...base,
+      id: "global-user",
+      scope: "user",
+    });
+    await stores.proposals.create({
+      ...base,
+      id: "project-a",
+      scope: "project",
+      projectKey: "project-a",
+    });
+    await stores.proposals.create({
+      ...base,
+      id: "project-b",
+      scope: "project",
+      projectKey: "project-b",
+    });
+    await stores.proposals.create({
+      ...base,
+      id: "workstream-a",
+      scope: "workstream",
+      sessionId: "session-a",
+    });
+    await stores.proposals.create({
+      ...base,
+      id: "workstream-b",
+      scope: "workstream",
+      sessionId: "session-b",
+    });
+
+    const { proposals } = services();
+    const filter = { projectKey: "project-a", sessionId: "session-a" };
+    const visible = await proposals.listPendingScoped(filter);
+
+    expect(visible.map((proposal) => proposal.id).sort()).toEqual([
+      "global-user",
+      "project-a",
+      "workstream-a",
+    ]);
+    expect(await proposals.getScoped("project-b", filter)).toBeUndefined();
+    await expect(proposals.approveScoped("project-b", filter)).rejects.toMatchObject({
+      code: "not_found",
+    });
   });
 });
 

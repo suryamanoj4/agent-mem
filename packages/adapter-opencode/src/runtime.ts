@@ -148,6 +148,7 @@ export async function createOpenCodeRuntime(
     }),
     learning: new LearningService({
       proposals: stores.proposals,
+      memories: stores.memory,
       clock,
       config,
       privacy,

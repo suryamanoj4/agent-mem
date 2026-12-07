@@ -43,3 +43,25 @@ export interface LearningProposal {
 export function isPendingProposal(proposal: LearningProposal): boolean {
   return proposal.status === "pending";
 }
+
+export interface ProposalScopeFilter {
+  readonly projectKey?: string;
+  readonly sessionId?: string;
+}
+
+/**
+ * A proposal is visible only inside the project/workstream it targets.
+ * User, agent, and global-skill proposals deliberately remain cross-project.
+ */
+export function proposalVisibleTo(
+  proposal: LearningProposal,
+  filter: ProposalScopeFilter,
+): boolean {
+  if (proposal.scope === "project") {
+    return filter.projectKey !== undefined && proposal.projectKey === filter.projectKey;
+  }
+  if (proposal.scope === "workstream") {
+    return filter.sessionId !== undefined && proposal.sessionId === filter.sessionId;
+  }
+  return true;
+}

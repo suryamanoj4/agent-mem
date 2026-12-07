@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { hostIdentity } from "./identity.js";
 import type { OpenCodeAdapterOptions } from "./runtime.js";
 import type { OpenCodeContext } from "./types.js";
@@ -21,6 +21,10 @@ function contextForSession(projectID: string, directory: string): OpenCodeContex
 }
 
 const options = {} as OpenCodeAdapterOptions;
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 describe("hostIdentity", () => {
   it("resolves the project from the current session, not plugin setup", async () => {
@@ -46,5 +50,20 @@ describe("hostIdentity", () => {
 
     expect(identity.projectRoot).toBe("/workspace/project");
     expect(identity.projectKey).toBe("/workspace/project");
+  });
+
+  it("uses CAIRN_PROJECT and CAIRN_WORKSTREAM for harness isolation", async () => {
+    vi.stubEnv("CAIRN_PROJECT", "benchmark-project-a");
+    vi.stubEnv("CAIRN_WORKSTREAM", "benchmark-task-1");
+
+    const identity = await hostIdentity(
+      contextForSession("session-project", "/tmp/workspace"),
+      "ses_test",
+      "build",
+      options,
+    );
+
+    expect(identity.projectKey).toBe("benchmark-project-a");
+    expect(identity.workstream).toBe("benchmark-task-1");
   });
 });

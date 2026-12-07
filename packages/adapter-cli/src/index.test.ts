@@ -80,7 +80,15 @@ describe("CLI adapter", () => {
     const pending = parseJson<{ status: string; proposal: { id: string } }>(remembered.stdout);
     expect(pending.status).toBe("pending_approval");
 
-    const approved = await runCli(["proposals", "approve", pending.proposal.id, "--home", home]);
+    const approved = await runCli([
+      "proposals",
+      "approve",
+      pending.proposal.id,
+      "--project",
+      "demo-project",
+      "--home",
+      home,
+    ]);
     expect(approved.code).toBe(0);
 
     const listed = await runCli([
@@ -102,6 +110,60 @@ describe("CLI adapter", () => {
         }),
       ]),
     );
+  });
+
+  it("scopes proposal listing and resolution to the current project", async () => {
+    const projectA = await runCli([
+      "memory",
+      "remember",
+      "Project A convention.",
+      "--scope",
+      "project",
+      "--project",
+      "project-a",
+      "--home",
+      home,
+    ]);
+    const projectB = await runCli([
+      "memory",
+      "remember",
+      "Project B convention.",
+      "--scope",
+      "project",
+      "--project",
+      "project-b",
+      "--home",
+      home,
+    ]);
+    const proposalA = parseJson<{ proposal: { id: string } }>(projectA.stdout).proposal;
+    const proposalB = parseJson<{ proposal: { id: string } }>(projectB.stdout).proposal;
+
+    const listed = await runCli(["proposals", "list", "--project", "project-a", "--home", home]);
+    const visible = parseJson<readonly { id: string }[]>(listed.stdout);
+    expect(visible.map((proposal) => proposal.id)).toEqual([proposalA.id]);
+
+    const denied = await runCli([
+      "proposals",
+      "approve",
+      proposalB.id,
+      "--project",
+      "project-a",
+      "--home",
+      home,
+    ]);
+    expect(denied.code).toBe(1);
+    expect(denied.stderr).toContain("not found in this project");
+
+    const approved = await runCli([
+      "proposals",
+      "approve",
+      proposalB.id,
+      "--project",
+      "project-b",
+      "--home",
+      home,
+    ]);
+    expect(approved.code).toBe(0);
   });
 
   it("creates and applies a managed skill through the proposal queue", async () => {

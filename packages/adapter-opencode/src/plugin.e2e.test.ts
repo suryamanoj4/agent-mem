@@ -829,6 +829,57 @@ describe("OpenCode plugin end to end", () => {
     expect(harness.generatedPrompts[0]).toContain("background reviewer for cairn");
   });
 
+  it("scopes proposal reads and approvals to the current project and workstream", async () => {
+    harness = await createHarness();
+    const database = new DatabaseSync(harness.databasePath);
+    const now = new Date().toISOString();
+    const insert = database.prepare(`
+      INSERT INTO learning_proposals (
+        id, kind, scope, project_key, session_id, target_type,
+        proposed_content, status, source, created_at
+      ) VALUES (?, 'memory_add', ?, ?, ?, 'memory', ?, 'pending', 'review', ?)
+    `);
+    insert.run(
+      "current-project-proposal",
+      "project",
+      harness.projectRoot,
+      null,
+      "Current project proposal.",
+      now,
+    );
+    insert.run(
+      "other-project-proposal",
+      "project",
+      "other-project",
+      null,
+      "Other project proposal.",
+      now,
+    );
+    insert.run(
+      "other-workstream-proposal",
+      "workstream",
+      null,
+      "other-session",
+      "Other workstream proposal.",
+      now,
+    );
+    database.close();
+
+    const listed = await callTool<Array<{ id: string }>>(harness, "proposal_list", {
+      status: "pending",
+    });
+    expect(listed.map((proposal) => proposal.id)).toEqual(["current-project-proposal"]);
+
+    const commandList = await callCommand(harness, "memory-proposals", "");
+    expect(commandList).toContain("current-project-proposal");
+    expect(commandList).not.toContain("other-project-proposal");
+    expect(commandList).not.toContain("other-workstream-proposal");
+
+    await expect(callCommand(harness, "memory-approve", "other-project-proposal")).rejects.toThrow(
+      /not found/,
+    );
+  });
+
   it("lists only global and current-project skills", async () => {
     harness = await createHarness();
     const database = new DatabaseSync(harness.databasePath);

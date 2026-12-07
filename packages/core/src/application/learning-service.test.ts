@@ -10,6 +10,7 @@ import { resolveConfig } from "../config.js";
 import type { LearningProposal } from "../domain/proposal.js";
 import type { ReviewInput, ReviewResult } from "../ports/review.js";
 import type { Clock } from "../ports/system.js";
+import { sha256 } from "./hash.js";
 import { detectLearningSignals, LearningService } from "./learning-service.js";
 
 class FakeReviewer {
@@ -114,6 +115,94 @@ describe("learning service", () => {
     expect(result.proposals[0]?.source).toBe("review");
     expect(reviewer.lastInput?.transcript).toContain("short answers");
     expect(reviewer.lastInput?.memoryContext).toBe("<memory />");
+  });
+
+  it("suppresses duplicate pending proposals across review runs", async () => {
+    const learning = new LearningService({
+      proposals: stores.proposals,
+      clock,
+      config: resolveConfig({ review: { mode: "auto" } }),
+      executor: new FakeReviewer(),
+    });
+
+    const first = await learning.review({
+      hostSessionId: "host-1",
+      agent: "build",
+      transcript: "I prefer short answers.",
+    });
+    const second = await learning.review({
+      hostSessionId: "host-1",
+      agent: "build",
+      transcript: "I prefer short answers.",
+    });
+
+    expect(first.proposals).toHaveLength(1);
+    expect(second.proposals).toHaveLength(0);
+    expect(await stores.proposals.list()).toHaveLength(1);
+  });
+
+  it("does not re-propose a fact already stored as active memory", async () => {
+    const now = clock.now().toISOString();
+    await stores.memory.save({
+      id: "active-preference",
+      scope: "user",
+      kind: "preference",
+      content: "Prefer short answers.",
+      contentHash: sha256("Prefer short answers."),
+      charCount: "Prefer short answers.".length,
+      version: 1,
+      status: "active",
+      source: "user",
+      confidence: 1,
+      trust: "user",
+      createdAt: now,
+      updatedAt: now,
+    });
+    const learning = new LearningService({
+      proposals: stores.proposals,
+      memories: stores.memory,
+      clock,
+      config: resolveConfig({ review: { mode: "auto" } }),
+      executor: new FakeReviewer(),
+    });
+
+    const result = await learning.review({
+      hostSessionId: "host-1",
+      agent: "build",
+      transcript: "I prefer short answers.",
+    });
+
+    expect(result.proposals).toHaveLength(0);
+    expect(await stores.proposals.list()).toHaveLength(0);
+  });
+
+  it("does not re-propose a rejected fact", async () => {
+    const learning = new LearningService({
+      proposals: stores.proposals,
+      clock,
+      config: resolveConfig({ review: { mode: "auto" } }),
+      executor: new FakeReviewer(),
+    });
+
+    const first = await learning.review({
+      hostSessionId: "host-1",
+      agent: "build",
+      transcript: "I prefer short answers.",
+    });
+    const proposal = first.proposals[0];
+    if (proposal === undefined) {
+      throw new Error("Expected a proposal.");
+    }
+    await stores.proposals.updateStatus(proposal.id, "rejected", clock.now().toISOString());
+
+    const second = await learning.review({
+      hostSessionId: "host-1",
+      agent: "build",
+      transcript: "I prefer short answers.",
+    });
+
+    expect(second.proposals).toHaveLength(0);
+    expect(await stores.proposals.list("pending")).toHaveLength(0);
   });
 
   it("blocks unsafe transcripts before they reach the reviewer", async () => {

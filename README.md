@@ -244,7 +244,7 @@ cairn backup
 cairn memory prefer "Prefer concise answers."
 cairn memory remember "Use npm workspaces." --scope project --kind convention
 cairn memory search "release" --scope project
-cairn proposals list
+cairn proposals list --status pending
 cairn proposals approve <id>
 cairn skills list
 cairn skills create "Release check" "Verify release readiness." --content-file ./SKILL.md
@@ -254,7 +254,11 @@ cairn skills consolidate <id>
 cairn skills cleanup --older-than-days 30
 ```
 
-Use `--home` or `CAIRN_HOME` to point at a different Cairn home.
+Use `--home` or `CAIRN_HOME` to point at a different Cairn home. Proposals and
+memory reads are scoped to the current `--project` and `--workstream`; use
+`cairn proposals list --all` only for an administrative view. See
+[docs/harness-integration.md](docs/harness-integration.md) for identity,
+isolation, and automation details.
 
 ### Backup and restore
 
@@ -341,9 +345,10 @@ npm run build
 ```
 
 Useful scripts: `npm run typecheck`, `npm test`, `npm run lint`, `npm run format`.
-Current suite: **16 files / 99 tests**.
+Current suite: **16 files / 108 tests**.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md), [docs/architecture.md](docs/architecture.md),
+[docs/harness-integration.md](docs/harness-integration.md),
 [docs/roadmap.md](docs/roadmap.md), and [SECURITY.md](SECURITY.md) for deeper
 details. Security issues should be reported privately.
 

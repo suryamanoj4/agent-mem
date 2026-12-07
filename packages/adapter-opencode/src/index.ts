@@ -3,6 +3,7 @@ import type {
   ContextSnapshot,
   DecisionType,
   ExternalSkillSummary,
+  ProposalScopeFilter,
   SkillChangeResult,
   SkillMergeResult,
 } from "@cairn-dev/core";
@@ -106,6 +107,10 @@ function identityForSync(
   agent: string,
 ): HostIdentity {
   return hostIdentitySync(context, sessionID, agent, options);
+}
+
+function proposalFilter(identity: HostIdentity): ProposalScopeFilter {
+  return { projectKey: identity.projectKey, sessionId: identity.workstream };
 }
 
 function placement(
@@ -950,13 +955,9 @@ function registerTools(
           String(toolContext.sessionID),
           String(toolContext.agent),
         );
-        return tool(async () => {
-          const proposals = await runtime.proposals.list(input.status);
-          return proposals.filter(
-            (proposal) =>
-              proposal.scope !== "project" || proposal.projectKey === identity.projectKey,
-          );
-        });
+        return tool(async () =>
+          runtime.proposals.listScoped(input.status, proposalFilter(identity)),
+        );
       },
     });
 
@@ -974,16 +975,13 @@ function registerTools(
         );
         return tool(async () => {
           const [memory, pending, snapshot] = await Promise.all([
-            runtime.stores.memory.listAllActive(identity.projectKey),
-            runtime.proposals.listPending(),
+            runtime.stores.memory.listAllActive(identity.projectKey, identity.workstream),
+            runtime.proposals.listPendingScoped(proposalFilter(identity)),
             runtime.context.current(String(toolContext.sessionID), String(toolContext.agent)),
           ]);
           return {
             memoryCount: memory.length,
-            pendingProposals: pending.filter(
-              (proposal) =>
-                proposal.scope !== "project" || proposal.projectKey === identity.projectKey,
-            ).length,
+            pendingProposals: pending.length,
             snapshotVersion: snapshot?.memoryVersion,
             projectKey: identity.projectKey,
             workstream: identity.workstream,
@@ -1160,8 +1158,8 @@ function registerCommands(
         const agent = await sessionAgent(context, sessionID);
         const identity = await identityFor(context, options, sessionID, agent);
         const [memory, pending, snapshot] = await Promise.all([
-          runtime.stores.memory.listAllActive(identity.projectKey),
-          runtime.proposals.listPending(),
+          runtime.stores.memory.listAllActive(identity.projectKey, identity.workstream),
+          runtime.proposals.listPendingScoped(proposalFilter(identity)),
           runtime.context.current(sessionID, agent),
         ]);
         await respond(
@@ -1261,8 +1259,11 @@ function registerCommands(
       name: "memory-proposals",
       description: "List pending memory and skill proposals.",
       execute: async (invocation) => {
-        const pending = await runtime.proposals.listPending();
-        await respond(context, String(invocation.sessionID), JSON.stringify(pending, null, 2));
+        const sessionID = String(invocation.sessionID);
+        const agent = await sessionAgent(context, sessionID);
+        const identity = await identityFor(context, options, sessionID, agent);
+        const pending = await runtime.proposals.listPendingScoped(proposalFilter(identity));
+        await respond(context, sessionID, JSON.stringify(pending, null, 2));
       },
     });
 
@@ -1275,7 +1276,10 @@ function registerCommands(
           await respond(context, String(invocation.sessionID), "Usage: /memory-approve <id>");
           return;
         }
-        const approved = await runtime.proposals.approve(id);
+        const sessionID = String(invocation.sessionID);
+        const agent = await sessionAgent(context, sessionID);
+        const identity = await identityFor(context, options, sessionID, agent);
+        const approved = await runtime.proposals.approveScoped(id, proposalFilter(identity));
         let applied = "approved";
         try {
           if (approved.kind.startsWith("memory_")) {
@@ -1307,13 +1311,20 @@ function registerCommands(
           await respond(context, String(invocation.sessionID), "Usage: /memory-reject <id>");
           return;
         }
-        const proposal = await runtime.proposals.get(id);
-        if (proposal?.kind === "skill_merge") {
+        const sessionID = String(invocation.sessionID);
+        const agent = await sessionAgent(context, sessionID);
+        const identity = await identityFor(context, options, sessionID, agent);
+        const proposal = await runtime.proposals.getScoped(id, proposalFilter(identity));
+        if (proposal === undefined) {
+          await respond(context, sessionID, `cairn: proposal ${id} not found in this project`);
+          return;
+        }
+        if (proposal.kind === "skill_merge") {
           await runtime.skills.rejectMerge(id);
         } else {
-          await runtime.proposals.reject(id);
+          await runtime.proposals.rejectScoped(id, proposalFilter(identity));
         }
-        await respond(context, String(invocation.sessionID), `cairn: rejected ${id}`);
+        await respond(context, sessionID, `cairn: rejected ${id}`);
       },
     });
 

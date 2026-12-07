@@ -11,6 +11,7 @@ import {
   LockService,
   type MemoryScope,
   MemoryService,
+  type ProposalScopeFilter,
   ProposalService,
   type ProposalStatus,
   resolveConfig,
@@ -52,7 +53,7 @@ export function helpText(): string {
     "  cairn memory prefer <text>",
     "  cairn memory remember <text> [--scope <scope>] [--kind <kind>] [--project <key>]",
     "  cairn memory forget <id>",
-    "  cairn proposals list [--status <status>]",
+    "  cairn proposals list [--status <status>] [--all]",
     "  cairn proposals approve <id>",
     "  cairn proposals reject <id>",
     "  cairn skills list [--scope <scope>] [--project <key>]",
@@ -273,12 +274,16 @@ async function openRuntime(flags: ReadonlyMap<string, string>): Promise<CliRunti
   };
 }
 
-async function applyProposal(runtime: CliRuntime, id: string): Promise<unknown> {
-  const proposal = await runtime.proposals.get(id);
+async function applyProposal(
+  runtime: CliRuntime,
+  id: string,
+  filter: ProposalScopeFilter,
+): Promise<unknown> {
+  const proposal = await runtime.proposals.getScoped(id, filter);
   if (proposal === undefined) {
-    throw new Error(`Proposal not found: ${id}`);
+    throw new Error(`Proposal not found in this project: ${id}`);
   }
-  const approved = await runtime.proposals.approve(id);
+  const approved = await runtime.proposals.approveScoped(id, filter);
   try {
     if (proposal.kind.startsWith("memory_")) {
       return await runtime.memory.applyProposal(approved);
@@ -304,9 +309,10 @@ async function run(runtime: CliRuntime, argv: readonly string[]): Promise<number
       return 0;
     }
     case "status": {
+      const workstream = workstreamFlag(flags, projectKey);
       const [memory, pending, skills] = await Promise.all([
-        runtime.memory.listAllActive(projectKey),
-        runtime.proposals.listPending(),
+        runtime.memory.listAllActive(projectKey, workstream),
+        runtime.proposals.listPendingScoped({ projectKey, sessionId: workstream }),
         runtime.skills.list(undefined, projectKey),
       ]);
       print({
@@ -432,6 +438,8 @@ async function run(runtime: CliRuntime, argv: readonly string[]): Promise<number
       throw new Error(`Unknown memory command: ${subcommand ?? ""}`);
     }
     case "proposals": {
+      const workstream = workstreamFlag(flags, projectKey);
+      const filter: ProposalScopeFilter = { projectKey, sessionId: workstream };
       if (subcommand === "list") {
         const status = flags.get("status");
         if (
@@ -440,7 +448,11 @@ async function run(runtime: CliRuntime, argv: readonly string[]): Promise<number
         ) {
           throw new Error(`Unknown proposal status: ${status}`);
         }
-        print(await runtime.proposals.list(status as ProposalStatus | undefined));
+        const proposals =
+          flags.get("all") === "true"
+            ? await runtime.proposals.list(status as ProposalStatus | undefined)
+            : await runtime.proposals.listScoped(status as ProposalStatus | undefined, filter);
+        print(proposals);
         return 0;
       }
       const id = rest[0];
@@ -448,15 +460,18 @@ async function run(runtime: CliRuntime, argv: readonly string[]): Promise<number
         throw new Error("Usage: cairn proposals approve|reject <id>");
       }
       if (subcommand === "approve") {
-        print(await applyProposal(runtime, id));
+        print(await applyProposal(runtime, id, filter));
         return 0;
       }
       if (subcommand === "reject") {
-        const proposal = await runtime.proposals.get(id);
+        const proposal = await runtime.proposals.getScoped(id, filter);
+        if (proposal === undefined) {
+          throw new Error(`Proposal not found in this project: ${id}`);
+        }
         print(
-          proposal?.kind === "skill_merge"
+          proposal.kind === "skill_merge"
             ? await runtime.skills.rejectMerge(id)
-            : await runtime.proposals.reject(id),
+            : await runtime.proposals.rejectScoped(id, filter),
         );
         return 0;
       }

@@ -54,6 +54,26 @@ Rendering precedence:
 Conflicts are surfaced, not silently merged. `supersedes_id` records intentional
 replacement.
 
+### Read and proposal isolation
+
+Project identity is the canonical host session directory unless the adapter
+`projectKey` option or `CAIRN_PROJECT` overrides it. Cairn does not perform git
+worktree or repository-root discovery; callers that need a stable key across a
+move or temporary workspace must supply one. The CLI uses `--project`, then
+`CAIRN_PROJECT`, then `realpath(cwd)`.
+
+- `user` and `agent` memory are global and intentionally injected everywhere.
+- `project` memory and proposals require an exact `projectKey` match.
+- `workstream` memory and proposals require an exact session match.
+- Unbound status and search queries exclude every workstream.
+- Proposal listing, approval, and rejection are scoped before the adapter or
+  CLI can resolve them. `--all` is an explicit CLI administrative escape.
+- Review suppresses exact duplicates of pending, approved, applied, and rejected
+  proposals, plus active memory entries with the same scope and content hash.
+
+There is no separate task entity; the workstream is the task boundary. See
+[docs/harness-integration.md](harness-integration.md) for the harness contract.
+
 ## Layers
 
 ```text
@@ -181,8 +201,10 @@ Sources:
 ### Propose and approve
 
 A proposal includes the target, base version/hash, diff or content, evidence,
-confidence, and source. Proposals are deduplicated and become stale if the base
-changed.
+confidence, source, and the project/workstream it belongs to. Proposals are
+deduplicated and become stale if the base changed. Denied proposals are retained
+as `rejected`; a failed apply is reopened to `pending`, and exact rejected facts
+are not re-proposed by review.
 
 Default policy:
 

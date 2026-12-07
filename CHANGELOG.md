@@ -4,6 +4,26 @@ All notable changes to Cairn are recorded here. The project follows
 [Semantic Versioning](https://semver.org/) and this file follows the spirit of
 [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Fixed
+
+- Workstream memory no longer appears in unscoped status counts or another
+  session's count.
+- Project and workstream proposals are filtered before the OpenCode adapter or
+  CLI lists, approves, or rejects them. `cairn proposals list --all` is an
+  explicit administrative view.
+- Model review suppresses exact duplicates of pending, approved, applied, and
+  rejected proposals, and facts already active in memory.
+
+### Added
+
+- `CAIRN_PROJECT` and `CAIRN_WORKSTREAM` fallbacks for hosts that need stable
+  project/task keys across temporary or moved workspaces.
+- `docs/harness-integration.md` documents project identity, read scoping,
+  proposal visibility, programmatic approval, and remembered-versus-executed
+  semantics.
+
 ## [0.1.0-alpha.2] - 2026-12-07
 
 ### Added
