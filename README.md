@@ -92,6 +92,34 @@ optional compatibility adapter if a target harness needs one.
 
 ## Install
 
+### One-prompt setup for OpenCode
+
+Copy this prompt into a new OpenCode session. The agent runs the setup commands,
+verifies the install, and does not edit your project. This is the recommended
+alpha setup.
+
+```text
+Install Cairn for this OpenCode environment.
+
+Perform these steps yourself; do not ask me to run them manually:
+
+1. Run: npm install -g @cairn-dev/cli@next
+2. Run: cairn setup opencode
+3. Verify: cairn --version and cairn status
+4. Confirm that ~/.config/opencode/plugins/cairn.ts exists
+5. Do not modify any files in this repository
+
+If the global npm install is blocked by permissions, use the official source
+installer instead:
+
+curl -fsSL https://raw.githubusercontent.com/suryamanoj4/cairn/main/install.sh | bash
+
+Report the output and any errors, then tell me to start a new OpenCode session.
+```
+
+Manual installation options are below if you prefer to run the commands
+yourself.
+
 ### One command from source
 
 ```sh
