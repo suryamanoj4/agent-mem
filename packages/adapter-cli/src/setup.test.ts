@@ -99,7 +99,7 @@ describe("OpenCode setup", () => {
       dryRun: true,
     });
 
-    expect(result.warnings.join(" ")).toContain("Removed 1 local cairn plugin shim(s)");
+    expect(result.warnings.join(" ")).toContain("Would remove 1 local cairn plugin shim(s)");
     expect(readFileSync(globalShim, "utf8")).toContain(MARKER);
     expect(spawnSyncMock).not.toHaveBeenCalled();
   });

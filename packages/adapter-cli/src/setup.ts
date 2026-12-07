@@ -172,7 +172,7 @@ export async function setupOpenCode(options: SetupOpenCodeOptions): Promise<Setu
       ).length;
       if (removed > 0) {
         warnings.push(
-          `Removed ${removed} local cairn plugin shim(s) before installing the package.`,
+          `${options.dryRun === true ? "Would remove" : "Removed"} ${removed} local cairn plugin shim(s) before installing the package.`,
         );
       }
       installPackage(spec, options.dryRun === true);
