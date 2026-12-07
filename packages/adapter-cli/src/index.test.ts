@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -131,6 +131,62 @@ describe("CLI adapter", () => {
 
     const path = join(home, "skills", "release-check", "SKILL.md");
     await expect(readFile(path, "utf8")).resolves.toContain("Run the checks.");
+  });
+
+  it("applies a project skill proposed by the OpenCode adapter", async () => {
+    await runCli(["status", "--home", home]);
+    const projectDir = join(home, "project");
+    await mkdir(projectDir, { recursive: true });
+    const canonicalProject = await realpath(projectDir);
+    const skillPath = join(
+      canonicalProject,
+      ".opencode",
+      "skills",
+      "cairn",
+      "release-check",
+      "SKILL.md",
+    );
+
+    const database = new DatabaseSync(join(home, "cairn.db"));
+    database
+      .prepare(
+        "INSERT INTO learning_proposals (id, kind, scope, project_key, target_type, target_id, target_path, proposed_content, status, source, created_at, metadata) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      )
+      .run(
+        "proposal-from-opencode",
+        "skill_create",
+        "project",
+        canonicalProject,
+        "skill",
+        "skill-from-opencode",
+        skillPath,
+        "---\nname: release-check\ndescription: Check a release before publishing.\n---\n\n## Procedure\n\nRun the checks.\n",
+        "pending",
+        "agent",
+        new Date().toISOString(),
+        JSON.stringify({
+          name: "release-check",
+          description: "Check a release before publishing.",
+        }),
+      );
+    database.close();
+
+    const previous = process.cwd();
+    process.chdir(canonicalProject);
+    try {
+      const approved = await runCli([
+        "proposals",
+        "approve",
+        "proposal-from-opencode",
+        "--home",
+        home,
+      ]);
+      expect(approved.code, approved.stderr).toBe(0);
+    } finally {
+      process.chdir(previous);
+    }
+
+    await expect(readFile(skillPath, "utf8")).resolves.toContain("Run the checks.");
   });
 
   it("layers learned refinements and consolidates them only after approval", async () => {

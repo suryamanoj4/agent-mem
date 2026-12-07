@@ -248,6 +248,7 @@ async function openRuntime(flags: ReadonlyMap<string, string>): Promise<CliRunti
         roots: [
           join(home, "skills"),
           join(process.cwd(), ".cairn", "skills", "cairn"),
+          join(process.cwd(), ".opencode", "skills", "cairn"),
           join(home, "archive", "skills"),
         ],
       }),
