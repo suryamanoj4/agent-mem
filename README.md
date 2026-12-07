@@ -112,9 +112,26 @@ The installer:
 If `~/.local/bin` is not on your `PATH`, the installer prints the export line to
 add to your shell profile. Then start a new OpenCode session.
 
+### npm packages
+
+```sh
+npm install -g @cairn-dev/cli@next
+cairn setup opencode
+```
+
+To install the OpenCode plugin separately:
+
+```sh
+npm install @cairn-dev/opencode@next
+opencode plugin add @cairn-dev/opencode@next
+cairn setup opencode --skip-plugin
+```
+
+The `next` tag is required while Cairn is in alpha.
+
 ### Local checkout
 
-The packages are not published to npm yet, so install from a checkout:
+For development, or to run the plugin directly from source:
 
 ```sh
 ./install.sh
