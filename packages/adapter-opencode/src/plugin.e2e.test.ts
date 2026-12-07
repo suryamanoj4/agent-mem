@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import plugin from "./index.js";
+import { CAIRN_PROTOCOL_MARKER } from "./protocol.js";
 import type { OpenCodeContext } from "./types.js";
 
 interface ToolResult {
@@ -266,6 +267,10 @@ function contextEvent(sessionID: string, agent = "build") {
   };
 }
 
+function protocolPartCount(system: ReadonlyArray<{ readonly text: string }>): number {
+  return system.filter((part) => part.text.includes(CAIRN_PROTOCOL_MARKER)).length;
+}
+
 async function waitFor(check: () => Promise<boolean>, timeoutMs = 2_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -300,6 +305,11 @@ describe("OpenCode plugin end to end", () => {
     expect(initial.system[0]?.text).toContain("global-review");
     expect(initial.system[0]?.text).toContain("Description for global-review");
     expect(initial.system[0]?.text).toContain("skills_index");
+    const initialProtocols = initial.system.filter((part) =>
+      part.text.includes(CAIRN_PROTOCOL_MARKER),
+    );
+    expect(initialProtocols).toHaveLength(1);
+    expect(initialProtocols[0]?.text).toContain("cairn_remember");
 
     const preferText = await callCommand(harness, "memory-prefer", "Prefer concise answers.");
     expect(preferText).toContain("applied");
@@ -452,6 +462,36 @@ describe("OpenCode plugin end to end", () => {
     } finally {
       snapshotDb.close();
     }
+  });
+
+  it("injects the operating protocol into every dispatch without freezing it into memory", async () => {
+    harness = await createHarness();
+    await callCommand(harness, "memory-prefer", "Prefer concise answers.");
+
+    const first = contextEvent("session-protocol");
+    await runSessionHook(harness, "context", first);
+    expect(protocolPartCount(first.system)).toBe(1);
+    expect(first.system.some((part) => part.text.includes("Prefer concise answers."))).toBe(true);
+
+    const second = contextEvent("session-protocol");
+    await runSessionHook(harness, "context", second);
+    expect(protocolPartCount(second.system)).toBe(1);
+
+    // Running the hook again for the same request must not duplicate the protocol.
+    await runSessionHook(harness, "context", second);
+    expect(protocolPartCount(second.system)).toBe(1);
+
+    // The protocol stays out of the stored snapshot; memory content stays in it.
+    const snapshot = await callTool<{ renderedText: string }>(
+      harness,
+      "context",
+      {},
+      "session-protocol",
+      "build",
+    );
+    expect(snapshot.renderedText).toContain("<cairn_memory");
+    expect(snapshot.renderedText).toContain("Prefer concise answers.");
+    expect(snapshot.renderedText).not.toContain(CAIRN_PROTOCOL_MARKER);
   });
 
   it("runs skill create, patch, archive, review, compaction, fork, and idle flows", async () => {
@@ -725,7 +765,9 @@ describe("OpenCode plugin end to end", () => {
 
     const parent = contextEvent("session-1");
     await runSessionHook(harness, "context", parent);
-    expect(parent.system).toHaveLength(1);
+    expect(parent.system).toHaveLength(2);
+    expect(parent.system[0]?.text).toContain("<cairn_memory");
+    expect(parent.system[1]?.text).toContain(CAIRN_PROTOCOL_MARKER);
 
     const compaction = contextEvent("session-1");
     await runSessionHook(harness, "compaction", compaction);

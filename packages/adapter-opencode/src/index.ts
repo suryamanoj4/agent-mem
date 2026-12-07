@@ -15,6 +15,7 @@ import {
   projectRelativePath,
   readPathFromToolInput,
 } from "./identity.js";
+import { appendCairnProtocol } from "./protocol.js";
 import { createOpenCodeReviewExecutor } from "./review-executor.js";
 import {
   createOpenCodeRuntime,
@@ -1018,6 +1019,7 @@ function registerHooks(
         externalSkills: await externalSkillSummaries(context, runtime),
       });
       session.system.push({ type: "text", text: snapshot.renderedText });
+      appendCairnProtocol(session.system);
     }),
 
     context.tool.hook("execute.before", async (event) => {

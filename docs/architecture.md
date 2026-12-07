@@ -101,6 +101,25 @@ Defaults are intentionally small:
 Overflow drops the oldest/lowest-priority workstream decisions first. The user
 profile is never silently dropped.
 
+### Always-on operating protocol
+
+Each adapter may append a compact, static operating protocol to the system
+context next to the snapshot. In the OpenCode adapter this is a versioned
+constant injected from the `session.context` hook, not part of
+`ContextSnapshot.renderedText`.
+
+The protocol keeps Cairn proactive: the model is told to use the snapshot
+silently, record durable preferences and project conventions with the narrowest
+scope, record decisions, add verified corrections to managed-skill overlays,
+leave external skills untouched, and acquire and release locks around shared
+edits. It also tells the model to call Cairn tools itself rather than asking the
+user to do so. Because it lives outside the snapshot, changing the protocol does
+not require `/memory-refresh` and refreshing memory does not duplicate it.
+Protocol injection does not change approval defaults: project memory, agent
+memory, skill base changes, and overlay merges still produce proposals unless
+the user has explicitly configured automatic approval. The model still decides
+whether a durable signal occurred; the protocol cannot force a tool call.
+
 ### Frozen snapshots
 
 A snapshot is rendered once per `(host_session_id, agent)` and reused for the
@@ -342,7 +361,7 @@ An adapter is responsible for:
 
 - Resolving host session, agent, project, worktree, and model identity.
 - Registering tools, hooks, commands, and skills.
-- Injecting the frozen snapshot.
+- Injecting the frozen snapshot and the static operating protocol.
 - Intercepting structured edit/write/patch tools for lock enforcement (not
   arbitrary shell execution).
 - Capturing activity and review signals.

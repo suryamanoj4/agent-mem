@@ -195,6 +195,36 @@ cairn status         # shell
 The OpenCode V2 plugin is loaded from `packages/adapter-opencode` and exposes
 tools under the `cairn` namespace.
 
+### Always-on operating protocol
+
+The adapter injects a compact, static Cairn operating protocol into the system
+context of every model request, alongside the frozen memory snapshot. The
+protocol is not stored inside the snapshot, so protocol updates do not require
+`/memory-refresh` and refreshing memory never duplicates it.
+
+The protocol tells the model to:
+
+- use the injected snapshot silently and not repeat or quote it;
+- record durable preferences, corrections, project conventions, and lessons with
+  `cairn_remember` at the narrowest correct scope (user preferences are global;
+  project conventions are project-scoped);
+- record architecture and code decisions with `cairn_decision_record`;
+- capture corrections to a managed skill as a small, evidence-backed overlay
+  with `cairn_skill_learn`, instead of editing the approved base;
+- consolidate overlays with `cairn_skill_consolidate` when ready, leaving the
+  base merge for user approval;
+- treat external skills as read-only;
+- acquire and release locks around shared-file edits when locks are enabled;
+- treat pending proposals as work in progress and call Cairn tools itself rather
+  than asking the user to invoke them.
+
+This makes Cairn proactive after setup: the user does not have to ask the agent
+to call each tool. It does not bypass approval. By default, project memory,
+agent memory, skill base changes, and overlay-to-base consolidation still create
+pending proposals, and the `review.mode` defaults are unchanged. The model still
+decides when a durable signal has occurred; the protocol makes that behavior
+reliable but cannot force a tool call.
+
 ### Tools
 
 | Tool                      | Purpose                                             |
@@ -286,6 +316,10 @@ Each host session receives a bounded snapshot containing:
 Snapshots are **frozen by default**. A session keeps the same snapshot until
 `/memory-refresh` or `cairn_context({ refresh: true })` is called. This keeps
 the prompt prefix stable and avoids silent behavior changes mid-session.
+
+The OpenCode adapter also appends its static operating protocol to the same
+system request, outside the snapshot. The protocol is versioned in code and is
+not part of the frozen memory content.
 
 Compaction receives a memory digest so durable facts survive context reduction.
 Forked sessions inherit the parent snapshot when one exists. Locks are not copied
@@ -531,7 +565,7 @@ npm run format      # Format with Biome
 CAIRN_HOME="$(mktemp -d)" node packages/adapter-cli/dist/bin.js status
 ```
 
-Current test suite: **15 files / 94 tests**.
+Current test suite: **16 files / 97 tests**.
 
 ## Publishing
 
@@ -574,6 +608,8 @@ publish checklist. Maintainers create the tag explicitly; CI does not.
   the risk note. `@cairn-dev/core` has no runtime dependencies.
 - Privacy filtering and secret redaction are best-effort, not a complete DLP or
   secret detector.
+- The always-on operating protocol encourages proactive `cairn_*` tool calls but
+  cannot force them. The model still decides whether a durable signal occurred.
 - SQLite storage is local to one machine; there is no multi-machine sync in this
   alpha.
 - Host skill registries may need `/reload` or a new session to pick up a newly
